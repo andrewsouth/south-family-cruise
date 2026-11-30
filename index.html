@@ -497,11 +497,13 @@ function travelBars() {
   const s = travelSpan(), N = D.travel.length, bars = [];
   const soFar = (n, what) => n < N ? ` ${n} of ${N} families have shared ${what} so far, so this may change.` : "";
   if (s.first !== null && s.first < t(BOARD)) bars.push({ key: "travel:in", label: "Arriving in Miami", title: "Getting to Miami", start: s.first, end: BOARD, style: "travel",
-    detail: `From the first family arriving (${fDayTime(s.first)}) until boarding Monday at about 11:30 am. See the next chart for each family.${soFar(s.nIn, "arrival plans")}` });
+    detail: `From the first family arriving (${fDayTime(s.first)}) until boarding Monday at about 11:30 am.${SHOW_TRAVEL_CHART ? " See the next chart for each family." : ""}${soFar(s.nIn, "arrival plans")}` });
   if (s.last !== null && s.last > t(DOCK)) bars.push({ key: "travel:out", label: "Heading home", title: "Heading home", start: DOCK, end: s.last, style: "travel",
-    detail: `From docking in Miami Friday at 6:00 am until the last family leaves Miami (${fDayTime(s.last)}). See the next chart for each family.${soFar(s.nOut, "plans home")}` });
+    detail: `From docking in Miami Friday at 6:00 am until the last family leaves Miami (${fDayTime(s.last)}).${SHOW_TRAVEL_CHART ? " See the next chart for each family." : ""}${soFar(s.nOut, "plans home")}` });
   return bars;
 }
+// The per-family "Getting to and from Miami" chart is hidden until everyone's travel plans are in. Set to true to show it.
+const SHOW_TRAVEL_CHART = false;
 const legend = items => `<div class="legend">${items.map(([c, l]) => `<span style="--c:${c}">${l}</span>`).join("")}</div>`;
 
 VIEWS.schedule = () => `
@@ -511,12 +513,13 @@ VIEWS.schedule = () => `
     ${legend([["var(--sea)", "Travel days"], ["var(--water)", "On the ship"], ["var(--teal)", "In port"], ["var(--coral)", "Family event"], ["var(--pre)", "Meal"]])}
     <div class="card detail" id="d-trip"></div>
   </section>
+  ${SHOW_TRAVEL_CHART ? `
   <section>
     <div class="head"><h2>Getting to and from Miami</h2><p>Each family's arrival and trip home, hotel nights, and our time together in Miami. The cruise days are skipped here. Tap any bar for details.</p></div>
     <div class="card g-wrap"><div class="gantt" id="g-travel"></div></div>
     ${legend([["var(--sea)", "Flying"], ["#6E8C63", "Driving"], ["var(--post)", "Hotel night"], ["var(--coral)", "Family event"], ["var(--pre)", "Meal"], ["var(--water)", "On the ship"], ["linear-gradient(90deg,#fff,var(--sea))", "Faded end: exact time not in yet"]])}
     <div class="card detail" id="d-travel"></div>
-  </section>
+  </section>` : ""}
   <section><div class="head"><h2>Day by day</h2></div>
     <div class="days">${D.days.map(d => `
       <div class="card day" style="--c:${PHASE_COLOR[d.phase]}">
