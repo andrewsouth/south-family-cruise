@@ -489,8 +489,8 @@ function travelSpan() {
 // "travel" skips the cruise days (two time windows with a break between them). Bars are clipped to each chart's windows.
 const CHARTS = {
   trip: { windows: () => { const s = travelSpan(); return [[(s.first ?? t(BOARD)) - 4 * H, (s.last ?? t(DOCK)) + 4 * H]]; },
-    summary: true, skip: ["Hotel nights"], first: "Sail away" },
-  travel: { windows: () => [["2027-02-13T06:00:00-05:00", "2027-02-15T18:00:00-05:00"], ["2027-02-19T03:00:00-05:00", "2027-02-20T12:00:00-05:00"]], families: true, first: "Boarding" }
+    summary: true, skip: ["Hotel nights"], first: "Sail away", px: 5.5, minBar: 22 },
+  travel: { windows: () => [["2027-02-13T06:00:00-05:00", "2027-02-15T18:00:00-05:00"], ["2027-02-19T03:00:00-05:00", "2027-02-20T12:00:00-05:00"]], families: true, first: "Boarding", px: 11, minBar: 6 }
 };
 // The two navy "Travel" bars on the whole-trip chart.
 function travelBars() {
@@ -554,7 +554,7 @@ function drawChart(id) {
   const wins = C.windows().map(([a, b]) => [t(a), t(b)]);
   const hours = wins.reduce((s, [a, b]) => s + (b - a) / H, 0);
   const avail = Math.max(300, el.clientWidth - labelW - 2) - GAP * (wins.length - 1);
-  const pph = Math.max(avail / hours, 11);
+  const pph = Math.max(avail / hours, C.px);
   const offs = []; let W = 0;
   for (const [a, b] of wins) { offs.push(W); W += (b - a) / H * pph + GAP; }
   W -= GAP;
@@ -582,11 +582,13 @@ function drawChart(id) {
 
   const evs = [];
   const bar = (ev, cls) => pieces(t(ev.start), t(ev.end)).map(([a, b, i], n) => {
-    const k = evs.push(ev) - 1, w = xw(i, b) - xw(i, a);
+    const k = evs.push(ev) - 1, w0 = xw(i, b) - xw(i, a);
+    // Short events get a minimum width (centered on their real time) so they stay visible and tappable.
+    const w = Math.max(w0, C.minBar), left = xw(i, a) - (w - w0) / 2;
     const full = ev.text ? `${ev.label} ${ev.text}` : ev.label;
     const txt = n ? "" : w > full.length * 6.5 + 16 ? full : (w > ev.label.length * 6.5 + 12 ? ev.label : "");
     const sel = (gSel[id] || C.first) === ev.key;
-    return `<button class="bar ${cls} ${sel ? "sel" : ""}" data-i="${k}" style="left:${xw(i, a)}px;width:${w}px" title="${esc(ev.title || full)}">
+    return `<button class="bar ${cls} ${sel ? "sel" : ""}" data-i="${k}" style="left:${left}px;width:${w}px" title="${esc(ev.title || full)}">
       ${ev.fadeL && t(ev.start) >= wins[i][0] ? '<span class="fade-l"></span>' : ""}<span style="position:relative">${esc(txt)}</span>${ev.fadeR && t(ev.end) <= wins[i][1] ? '<span class="fade-r"></span>' : ""}</button>`;
   }).join("");
 
