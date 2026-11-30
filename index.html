@@ -136,6 +136,7 @@
   .bar.meal { background: var(--pre); }
   .bar.hotel { background: var(--post); padding: 0 .5rem; display: flex; gap: 0; }
   .bar.fam { background: linear-gradient(90deg, var(--sea), #1F6F8B); }
+  .bar.travel { background: var(--sea); }
   .bar.fam.drive { background: linear-gradient(90deg, #5B7553, #8DAA80); }
   .bar .fade-l, .bar .fade-r { position: absolute; top: 0; bottom: 0; width: 26px; }
   .bar .fade-l { left: 0; background: linear-gradient(90deg, #fff, transparent); }
@@ -476,28 +477,45 @@ VIEWS.home = () => {
 /* ---------- Schedule (bar chart) ---------- */
 const gSel = {};
 const PHASE_COLOR = { pre: "var(--pre)", water: "var(--water)", post: "var(--post)" };
-const STYLE_COLOR = { ship: "var(--water)", port: "var(--teal)", group: "var(--coral)", meal: "var(--pre)", hotel: "var(--post)", fam: "var(--sea)" };
+const STYLE_COLOR = { ship: "var(--water)", port: "var(--teal)", group: "var(--coral)", meal: "var(--pre)", hotel: "var(--post)", fam: "var(--sea)", travel: "var(--sea)" };
 const BOARD = "2027-02-15T11:30:00-05:00", DOCK = "2027-02-19T06:00:00-05:00";
-// Two charts. "travel" skips the cruise days (two time windows with a break between them);
-// "cruise" runs from boarding to coming home. Bars are clipped to each chart's windows.
+// First family arriving and last family leaving, from the travel plans in so far.
+function travelSpan() {
+  const ins = D.travel.filter(f => f.arrive).map(f => t(f.arrive.time || f.arrive.approx));
+  const outs = D.travel.filter(f => f.depart).map(f => t(f.depart.time || f.depart.approx));
+  return { first: ins.length ? Math.min(...ins) : null, last: outs.length ? Math.max(...outs) : null, nIn: ins.length, nOut: outs.length };
+}
+// Two charts. "trip" is the whole trip at a glance, from the first family arriving to the last one leaving.
+// "travel" skips the cruise days (two time windows with a break between them). Bars are clipped to each chart's windows.
 const CHARTS = {
-  travel: { windows: [["2027-02-13T06:00:00-05:00", "2027-02-15T18:00:00-05:00"], ["2027-02-19T03:00:00-05:00", "2027-02-20T12:00:00-05:00"]], families: true, first: "Boarding" },
-  cruise: { windows: [["2027-02-15T10:00:00-05:00", "2027-02-19T09:00:00-05:00"]], families: false, first: "Sail away" }
+  trip: { windows: () => { const s = travelSpan(); return [[(s.first ?? t(BOARD)) - 4 * H, (s.last ?? t(DOCK)) + 4 * H]]; },
+    summary: true, skip: ["Hotel nights"], first: "Sail away" },
+  travel: { windows: () => [["2027-02-13T06:00:00-05:00", "2027-02-15T18:00:00-05:00"], ["2027-02-19T03:00:00-05:00", "2027-02-20T12:00:00-05:00"]], families: true, first: "Boarding" }
 };
+// The two navy "Travel" bars on the whole-trip chart.
+function travelBars() {
+  const s = travelSpan(), N = D.travel.length, bars = [];
+  const soFar = (n, what) => n < N ? ` ${n} of ${N} families have shared ${what} so far, so this may change.` : "";
+  if (s.first !== null && s.first < t(BOARD)) bars.push({ key: "travel:in", label: "Arriving in Miami", title: "Getting to Miami", start: s.first, end: BOARD, style: "travel",
+    detail: `From the first family arriving (${fDayTime(s.first)}) until boarding Monday at about 11:30 am. See the next chart for each family.${soFar(s.nIn, "arrival plans")}` });
+  if (s.last !== null && s.last > t(DOCK)) bars.push({ key: "travel:out", label: "Heading home", title: "Heading home", start: DOCK, end: s.last, style: "travel",
+    detail: `From docking in Miami Friday at 6:00 am until the last family leaves Miami (${fDayTime(s.last)}). See the next chart for each family.${soFar(s.nOut, "plans home")}` });
+  return bars;
+}
 const legend = items => `<div class="legend">${items.map(([c, l]) => `<span style="--c:${c}">${l}</span>`).join("")}</div>`;
 
 VIEWS.schedule = () => `
   <section>
-    <div class="head"><h2>Getting to and from Miami</h2><p>Each family's arrival and trip home, hotel nights, and our time together in Miami. The cruise days are skipped here; they're in the next chart. Tap any bar for details. Scroll sideways on a phone. All times are Miami time.</p></div>
+    <div class="head"><h2>The whole trip at a glance</h2><p>From the first family arriving in Miami to the last one heading home. Tap any bar for details. Scroll sideways on a phone. All times are Miami time.</p></div>
+    <div class="card g-wrap"><div class="gantt" id="g-trip"></div></div>
+    ${legend([["var(--sea)", "Travel days"], ["var(--water)", "On the ship"], ["var(--teal)", "In port"], ["var(--coral)", "Family event"], ["var(--pre)", "Meal"]])}
+    <div class="card detail" id="d-trip"></div>
+  </section>
+  <section>
+    <div class="head"><h2>Getting to and from Miami</h2><p>Each family's arrival and trip home, hotel nights, and our time together in Miami. The cruise days are skipped here. Tap any bar for details.</p></div>
     <div class="card g-wrap"><div class="gantt" id="g-travel"></div></div>
     ${legend([["var(--sea)", "Flying"], ["#6E8C63", "Driving"], ["var(--post)", "Hotel night"], ["var(--coral)", "Family event"], ["var(--pre)", "Meal"], ["var(--water)", "On the ship"], ["linear-gradient(90deg,#fff,var(--sea))", "Faded end: exact time not in yet"]])}
     <div class="card detail" id="d-travel"></div>
-  </section>
-  <section>
-    <div class="head"><h2>On the ship</h2><p>Everyone together, from boarding Monday to docking in Miami Friday morning. Tap any bar for details.</p></div>
-    <div class="card g-wrap"><div class="gantt" id="g-cruise"></div></div>
-    ${legend([["var(--water)", "On the ship"], ["var(--teal)", "In port"], ["var(--coral)", "Family event"], ["var(--pre)", "Meal"]])}
-    <div class="card detail" id="d-cruise"></div>
   </section>
   <section><div class="head"><h2>Day by day</h2></div>
     <div class="days">${D.days.map(d => `
@@ -533,7 +551,7 @@ function famLegs(f) {
 function drawChart(id) {
   const C = CHARTS[id], el = $("g-" + id); if (!el) return;
   const labelW = innerWidth <= 600 ? 108 : 150, GAP = 28;
-  const wins = C.windows.map(([a, b]) => [t(a), t(b)]);
+  const wins = C.windows().map(([a, b]) => [t(a), t(b)]);
   const hours = wins.reduce((s, [a, b]) => s + (b - a) / H, 0);
   const avail = Math.max(300, el.clientWidth - labelW - 2) - GAP * (wins.length - 1);
   const pph = Math.max(avail / hours, 11);
@@ -573,7 +591,8 @@ function drawChart(id) {
   }).join("");
 
   let html = row("", days, "g-days");
-  for (const lane of D.lanes) {
+  if (C.summary) html += row("Travel", travelBars().map(b => bar(b, "travel")).join(""));
+  for (const lane of D.lanes.filter(l => !(C.skip || []).includes(l.name))) {
     const bars = lane.events.map(([label, start, end, detail, style]) => bar({ key: label + start, label, start, end, detail, style }, style)).join("");
     if (bars) html += row(esc(lane.name), bars);
   }
