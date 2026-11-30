@@ -398,6 +398,9 @@ const H = 36e5;
 const famsMissing = () => D.travel.filter(f => !f.arrive || !f.depart).map(f => f.family);
 const flightsNeeded = () => D.travel.filter(f => [f.arrive, f.depart].some(l => l && l.mode === "fly" && !l.flight)).length;
 
+// Trip facts from the sheet that stay off the Home page for now.
+const HIDDEN_FACTS = ["Booked through", "Group size"];
+
 /* ---------- Pages ---------- */
 const PAGES = [
   { id: "", name: "Home", icon: "🏠" },
@@ -468,7 +471,7 @@ VIEWS.home = () => {
   return `
   <section><div class="tiles">${tiles.filter(([id]) => !PAGES.find(p => p.id === id)?.hidden).map(([id, ic, h, p]) => `<a class="card tile" href="#/${id}"><div class="icon">${ic}</div><h3>${h}</h3><p>${p}</p><span class="go">Open →</span></a>`).join("")}</div></section>
   <section><div class="head"><h2>The trip</h2><p>Everything booked so far.</p></div>
-    <dl class="facts">${D.trip.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></section>
+    <dl class="facts">${D.trip.facts.filter(([k]) => !HIDDEN_FACTS.includes(k)).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></section>
   <section><div class="head"><h2>Good to know</h2><p>What we've already found out.</p></div>
     <div class="know">${[...D.goodToKnow].sort((a, b) => a[0] - b[0]).map(([, ic, k, v, addr]) =>
       `<div class="card"><div class="icon">${esc(ic)}</div><h3>${esc(k)}</h3><p>${bold(v)}</p>${addr ? mapLinks(addr) : ""}</div>`).join("")}</div></section>`;
