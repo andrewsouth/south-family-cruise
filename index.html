@@ -249,6 +249,13 @@
   .extra ul { margin: .4rem 0 0; padding-left: 1.2rem; }
 
   /* Ports */
+  .photos { display: grid; grid-template-columns: 2fr 1fr; gap: .75rem; margin-bottom: 1rem; }
+  .photos figure { position: relative; margin: 0; height: 290px; border-radius: 20px; overflow: hidden; background: #DCEFF5; box-shadow: 0 8px 28px rgba(28,43,54,.08); }
+  .photos img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .photos figcaption { position: absolute; left: 0; right: 0; bottom: 0; padding: 1.6rem .9rem .55rem; color: #fff; font-size: .8rem; line-height: 1.3; background: linear-gradient(transparent, rgba(0,0,0,.6)); }
+  .photos figcaption small { display: block; font-size: .68rem; opacity: .85; }
+  .photos figcaption a { color: inherit; }
+  @media (max-width: 640px) { .photos { grid-template-columns: 1fr; } .photos figure { height: 210px; } }
   .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; }
   .plans { padding: .4rem 0; }
   .plan { display: flex; justify-content: space-between; gap: 1rem; padding: .7rem 1.2rem; border-top: 1px solid #F3ECE0; }
@@ -459,7 +466,7 @@ VIEWS.home = () => {
     ["rooms", "🛏️", "Who's in which room", `${ppl} people in ${D.rooms.length} staterooms. Search for anyone.`],
     ["numbers", "👕", "Family numbers", `All ${D.familyNumbers.length} of us, numbered in the order we joined the family. It's the number on the back of your T-shirt.`],
     ["onboard", "🎢", "Free on board", `${free} free things to do, see, and eat on the ship, plus buddy challenges.`],
-    ["ports", "🏝️", "Nassau and CocoCay", "Each family's Nassau plans, and the CocoCay game plan."],
+    ["ports", "🏝️", "Miami, Nassau, and CocoCay", "Photos of each port, each family's Nassau plans, and the CocoCay game plan."],
     ["packing", "🧳", "Packing", "What everyone gets, plus a packing list you can check off."]
   ];
   return `
@@ -727,16 +734,42 @@ AFTER.onboard = () => {
 };
 
 /* ---------- Ports ---------- */
+// Port photos: free-license images from Wikimedia Commons, stored web-sized in img/ports.
+// Each: [file, caption, author, license, license URL, Commons page]
+const CC_BY = ["CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"];
+const COMMONS = "https://commons.wikimedia.org/wiki/File:";
+const PORT_PHOTOS = {
+  miami: [
+    ["miami-sunrise.jpg", "Sunrise over Miami from a cruise ship coming into port", "Euthman", ...CC_BY, COMMONS + "Miami_Skyline_at_Sunrise_9_Apr_2025_from_arriving_cruise_ship_(cropped2).jpg"],
+    ["miami-port.jpg", "Cruise ships lined up at PortMiami", "Don Ramey Logan", ...CC_BY, COMMONS + "Port_of_Miami_by_Don_Ramey_Logan.jpg"]
+  ],
+  nassau: [
+    ["nassau-harbour.jpg", "Nassau Cruise Port, with Paradise Island behind", "Jcofilms", ...CC_BY, COMMONS + "Nassau-Harbour-Cruise-Ships-Aerial-Bahamas.jpg"],
+    ["nassau-bay-street.jpg", "Shops on Bay Street, downtown Nassau", "Bluerasberry", ...CC_BY, COMMONS + "Downtown_Nassau_-_2025_-_Bay_Street_(1).jpg"]
+  ],
+  cococay: [
+    ["cococay-island.jpg", "Perfect Day at CocoCay: the balloon, the galleon, and the waterpark", "Larry D. Moore", ...CC_BY, COMMONS + "CocoCay_Bahamas_2024.jpg"],
+    ["cococay-chill-island.jpg", "The lagoon at Chill Island", "Larry D. Moore", ...CC_BY, COMMONS + "Chill_Island_CocoCay_Bahamas_2024.jpg"]
+  ]
+};
+const photos = key => `<div class="photos">${PORT_PHOTOS[key].map(([f, cap, who, lic, licUrl, page]) =>
+  `<figure><img src="img/ports/${f}" alt="${esc(cap)}" loading="lazy"><figcaption>${esc(cap)}<small>Photo: <a href="${page}" target="_blank" rel="noopener">${esc(who)}</a>, <a href="${licUrl}" target="_blank" rel="noopener">${lic}</a></small></figcaption></figure>`).join("")}</div>`;
+
 VIEWS.ports = () => {
   const decided = D.nassau.filter(n => n[1]).length;
   return `
+  <section><div class="head"><h2>🚢 Miami, Monday and Friday</h2><p>We board Monday from about 11:30 and sail away at 4:00 pm. The ship is back in Miami Friday at 6:00 am.</p></div>
+    ${photos("miami")}
+    ${mapLinks("PortMiami, Miami, FL")}</section>
   <section><div class="head"><h2>🐬 Nassau, Tuesday</h2><p>In port 8:00 am to 5:00 pm. ${decided} of ${D.nassau.length} families have a plan so far.</p></div>
+    ${photos("nassau")}
     <div class="two">
       <div class="card plans">${D.nassau.map(([f, p]) => `<div class="plan"><b>${esc(f)}</b>${p ? `<span>${esc(p)}</span>` : `<span class="tbd">Not decided yet</span>`}</div>`).join("")}</div>
       <div class="card infocard"><h3>What to do</h3><p style="margin:0">${D.nassauInfo}</p>
         <div class="tags"><strong>No-excursion ideas:</strong>${D.nassauIdeas.map(i => `<span class="pill">${esc(i)}</span>`).join("")}</div></div>
     </div></section>
   <section><div class="head"><h2>🏖️ Perfect Day at CocoCay, Thursday</h2><p>In port 7:00 am to 5:00 pm.</p></div>
+    ${photos("cococay")}
     <div class="card infocard"><ul>${D.cococayInfo.map(i => `<li>${i}</li>`).join("")}</ul></div></section>`;
 };
 
