@@ -399,7 +399,7 @@ const famsMissing = () => D.travel.filter(f => !f.arrive || !f.depart).map(f => 
 const flightsNeeded = () => D.travel.filter(f => [f.arrive, f.depart].some(l => l && l.mode === "fly" && !l.flight)).length;
 
 // Trip facts from the sheet that stay off the Home page for now.
-const HIDDEN_FACTS = ["Booked through", "Group size"];
+const HIDDEN_FACTS = ["Booked through", "Group size", "Sailing"];
 
 /* ---------- Pages ---------- */
 const PAGES = [
