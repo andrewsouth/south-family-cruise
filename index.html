@@ -108,6 +108,14 @@
   .tile h3 { color: var(--sea); font-size: 1.25rem; margin: .6rem 0 .2rem; }
   .tile p { margin: 0; color: var(--muted); font-size: .92rem; }
   .tile .go { color: var(--teal); font-weight: 700; font-size: .9rem; margin-top: .6rem; display: block; }
+  .week { display: grid; grid-template-columns: repeat(5, 1fr); gap: .8rem; }
+  .week .day { text-align: center; padding: 1rem .7rem; text-decoration: none; color: inherit; display: flex; flex-direction: column; align-items: center; }
+  .week .day .wd { font-weight: 800; color: var(--sea); text-transform: uppercase; letter-spacing: .06em; font-size: .8rem; }
+  .week .day .md { color: var(--muted); font-size: .8rem; }
+  .week .day .icon { font-size: 2rem; margin: .5rem 0 .3rem; }
+  .week .day h3 { font-size: 1rem; margin: 0 0 .25rem; }
+  .week .day p { font-size: .82rem; color: var(--muted); margin: 0; }
+  @media (max-width: 760px) { .week { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 42%; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: .4rem; } .week .day { scroll-snap-align: start; } }
   .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); background: #fff; border-radius: 20px; overflow: hidden; margin: 0; box-shadow: 0 8px 28px rgba(28,43,54,.06); }
   .facts div { padding: 1.1rem 1.3rem; box-shadow: 0 1px 0 var(--line), 1px 0 0 var(--line); }
   .facts dt { color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; }
@@ -538,6 +546,15 @@ function tick() {
 const VIEWS = {}, AFTER = {};
 
 /* ---------- Home ---------- */
+// The cruise days (Mon to Fri) as a strip of tiles, each linking to the page that covers that day.
+function weekStrip() {
+  const link = l => /nassau/i.test(l) ? "nassau" : /cococay/i.test(l) ? "cococay" : /sea|sail/i.test(l) ? "onboard" : "schedule";
+  const cruise = D.days.filter(d => d.phase === "water" || /back in miami/i.test(d.label));
+  return cruise.map(d => {
+    const [wd, md] = d.date.split(", ");
+    return `<a class="card day" href="#/${link(d.label)}"><span class="wd">${esc(wd)}</span><span class="md">${esc(md)}</span><div class="icon">${esc(d.icon)}</div><h3>${esc(d.label)}</h3><p>${esc(d.note)}</p></a>`;
+  }).join("");
+}
 VIEWS.home = () => {
   const missing = famsMissing();
   const free = D.onboard.reduce((a, c) => a + c.items.length, 0);
@@ -554,8 +571,8 @@ VIEWS.home = () => {
   return `
   <figure class="shiphero homehero"><img data-enc="rc-home-sunset.jpg" alt="Wonder of the Seas at sea at dusk"><figcaption>Wonder of the Seas, our ship<small>Photo: Royal Caribbean</small></figcaption></figure>
   <section><div class="tiles">${tiles.filter(([id]) => !PAGES.find(p => p.id === id)?.hidden).map(([id, ic, h, p]) => `<a class="card tile" href="#/${id}"><div class="icon">${ic}</div><h3>${h}</h3><p>${p}</p><span class="go">Open →</span></a>`).join("")}</div></section>
-  <section><div class="head"><h2>The trip</h2><p>Everything booked so far.</p></div>
-    <dl class="facts">${D.trip.facts.filter(([k]) => !HIDDEN_FACTS.includes(k)).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></section>
+  <section><div class="head"><h2>Our week at a glance</h2><p>Five days on Wonder of the Seas. Tap a day for more.</p></div>
+    <div class="week">${weekStrip()}</div></section>
   <section><div class="head"><h2>Good to know</h2><p>Things to know and do before we sail.</p></div>
     <div class="know">${[...D.goodToKnow].filter(g => !HIDDEN_KNOW.includes(g[2])).sort((a, b) => a[0] - b[0]).map(([, ic, k, v, addr]) =>
       `<div class="card"><div class="icon">${esc(ic)}</div><h3>${esc(k)}</h3><p>${bold(v)}</p>${addr ? mapLinks(addr) : ""}</div>`).join("")}</div></section>`;
