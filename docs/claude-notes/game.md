@@ -1,0 +1,38 @@
+# The Great South Roundup (sun Easter egg game)
+
+Tap the sun in the header on any page to open it. Code: `game.js` (loaded by `index.html`, opened from `start()`).
+It holds no family details: names come from the decrypted data, so it is safe in the public repo.
+
+## Phase 1 (built 2026-12-01): Level 1, round up the cousins
+- Pick who's playing from the shirt list (remembered on the device).
+- 2 random cousins per family (16 a game) wander a lawn with one house per family.
+  Families come from `familyNumbers`: the lowest 1 or 2 shirt numbers in a family are the parents, everyone
+  else is a cousin. Randy & Karen and families with no kids (Steven) get no house.
+- Walk up to a cousin to scoop them up, walk them into their family's house.
+  +100 first try, +50 second, +25 after; -25 per wrong house (once per house per cousin);
+  after 2 misses the right house glows.
+- 5 pop quizzes a game (+50): "which is my brother or sister", "what's my shirt number", and, once
+  `D.profiles` exists, favorites from the Get to Know Us form.
+- Time bonus: 3 points per second under 3:00. A perfect game is about 2,400.
+
+## Profiles format the game reads
+`profiles: { <shirt #>: { nick, doing, food, treat, movie, book, music, sport, hobby, place, excited, funFact } }`
+in `private/data.js`. Fill it from the form's response sheet when answers come in; the T-shirt pop-ups
+("coming soon" on the Family members page) should use the same object.
+
+## Leaderboard
+- Google Sheet "South Family Cruise: Game Scores" (Andrew's Drive), tab `Scores`, one row per game.
+- Apps Script code: `tools/leaderboard.gs` (pasted into the sheet's Extensions > Apps Script and deployed as a
+  web app: Execute as Me, Anyone can access). GET returns the best score per player; POST saves a game.
+- The web app URL goes in `private/data.js` as `game: { leaderboardUrl: "https://script.google.com/macros/s/.../exec" }`,
+  then encrypt and push. Until then, scores stay on each device and the board says so.
+
+## Testing locally
+`Roundup._g` exposes the game state on localhost only, so a script can move the player and finish a game.
+
+## Phase 2 ideas (not built)
+- Level 2, get to Miami: vans and planes, a quick dodge-the-clouds run, a bonus question per family from the
+  real flight data ("Who lands first?").
+- Level 3, the cruise: ship sails Miami, sea day, Nassau, CocoCay, back. A 20-second mini-challenge at each stop
+  (CocoCay: catch only this cousin's favorite treats; sea day: who's most excited about what).
+- Photo mode for little kids once headshots are in ("Find this cousin!").

@@ -1,0 +1,515 @@
+/* The Great South Roundup: the Easter egg game behind the sun.
+   Level 1: round up the cousins and walk each one home to the right family's house.
+   All names come from the decrypted site data (D.familyNumbers, and D.profiles once the form answers are in),
+   so this public file holds no family details. Scores go to a Google Sheet through an Apps Script web app
+   (D.game.leaderboardUrl, kept in the encrypted data; the script is tools/leaderboard.gs); without one they stay on this device. */
+(() => {
+  "use strict";
+  const VERSION = 1;
+  const PER_FAMILY = 2;          // cousins per family in each game
+  const BONUS_QUESTIONS = 5;     // pop quizzes per game
+  const PAR_SECONDS = 180;       // time bonus counts down from here
+  const PTS = { first: 100, second: 50, later: 25, wrong: -25, bonus: 50, perSecond: 3 };
+  const COLORS = ["#FF6B5B", "#1B998B", "#2D9CDB", "#8E7CC3", "#F4A259", "#E56B9F", "#5DA34B", "#0B3954", "#C9A227", "#6B8E9E"];
+  const PLAYER_KEY = "south-cruise-player", LOCAL_SCORES = "south-cruise-game-scores";
+  const PROFILE_QS = [ // [profile field, question]; used once D.profiles has answers
+    ["treat", "What's my favorite treat?"], ["food", "What's my favorite food?"], ["movie", "What's my favorite movie or show?"],
+    ["sport", "What's my favorite sport or team?"], ["hobby", "What do I love to do?"], ["place", "What's my favorite place I've been?"],
+    ["music", "What music do I love?"], ["excited", "What am I most excited about on the cruise?"], ["funFact", "Which fun fact is about me?"]
+  ];
+
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch {} }
+  };
+  const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  const track = (path, title) => { try { window.gc && window.gc({ path, title, event: true }); } catch {} };
+
+  let D, dlg, people, families, cousins, player = null;
+
+  /* ---------- Family data ---------- */
+  function buildFamilies() {
+    people = D.familyNumbers.map(([n, name, fam, sex]) => ({ n, name, fam, sex }));
+    const dup = {};
+    people.forEach(p => { dup[p.name] = (dup[p.name] || 0) + 1; });
+    people.forEach(p => { p.label = dup[p.name] > 1 ? `${p.name} #${p.n}` : p.name; p.dupName = dup[p.name] > 1; });
+    // The family's parents are its lowest shirt numbers (one for a single name, two for "A & B").
+    // Everyone else in the family is a cousin. Randy and Karen are Grandma and Grandpa, not a house.
+    const byFam = {};
+    people.forEach(p => (byFam[p.fam] ||= []).push(p));
+    families = []; cousins = [];
+    Object.entries(byFam).forEach(([fam, list]) => {
+      list.sort((a, b) => a.n - b.n);
+      const nParents = fam.includes("&") ? 2 : 1;
+      const kids = list.slice(nParents);
+      if (list.some(p => p.n === 1) || !kids.length) return;
+      const f = { fam, parents: list.slice(0, nParents), kids };
+      kids.forEach(k => { k.family = f; cousins.push(k); });
+      families.push(f);
+    });
+    families.sort((a, b) => a.parents[0].n - b.parents[0].n);
+    families.forEach((f, i) => { f.color = COLORS[i % COLORS.length]; });
+  }
+
+  /* ---------- Pop quiz questions ---------- */
+  function profileOf(p) { return (D.profiles && D.profiles[p.n]) || null; }
+  function makeQuestion(c) {
+    const kinds = [];
+    const prof = profileOf(c);
+    if (prof) PROFILE_QS.forEach(([field, q]) => {
+      if (!prof[field]) return;
+      const others = shuffle(cousins.filter(o => o !== c && profileOf(o)?.[field] && profileOf(o)[field] !== prof[field])).slice(0, 2);
+      if (others.length === 2) kinds.push({ q, right: prof[field], wrong: others.map(o => profileOf(o)[field]), weight: 3 });
+    });
+    const sibs = c.family.kids.filter(k => k !== c);
+    if (sibs.length) {
+      const outsiders = shuffle(cousins.filter(o => o.family !== c.family)).slice(0, 2);
+      kinds.push({ q: "Which of these is my brother or sister?", right: pick(sibs).label, wrong: outsiders.map(o => o.label), weight: 2 });
+    }
+    if (!c.dupName) {
+      const near = shuffle(people.filter(o => o !== c && Math.abs(o.n - c.n) <= 12)).slice(0, 3);
+      if (near.length === 3) kinds.push({ q: "What number is on the back of my T-shirt?", right: `#${c.n}`, wrong: near.map(o => `#${o.n}`), weight: 1 });
+    }
+    if (!kinds.length) return null;
+    const bag = kinds.flatMap(k => Array(k.weight).fill(k));
+    const k = pick(bag);
+    return { q: k.q, right: k.right, options: shuffle([k.right, ...k.wrong]) };
+  }
+
+  /* ---------- Leaderboard ---------- */
+  const lb = {
+    get url() { return D.game && D.game.leaderboardUrl; },
+    local() { try { return JSON.parse(store.get(LOCAL_SCORES) || "[]"); } catch { return []; } },
+    best(rows) {
+      const top = {};
+      rows.forEach(r => { if (!top[r.player] || r.score > top[r.player].score) top[r.player] = r; });
+      return Object.values(top).sort((a, b) => b.score - a.score);
+    },
+    async top() {
+      if (!this.url) return { top: this.best(this.local()).slice(0, 15), games: this.local().length, local: true };
+      const r = await fetch(this.url);
+      return r.json();
+    },
+    async submit(entry) {
+      const rows = this.local(); rows.push(entry); store.set(LOCAL_SCORES, JSON.stringify(rows.slice(-200)));
+      if (!this.url) return this.top();
+      const r = await fetch(this.url, { method: "POST", body: JSON.stringify(entry) }); // text/plain: no CORS preflight
+      return r.json();
+    }
+  };
+  function boardHTML(data, me) {
+    if (!data || !data.top || !data.top.length) return `<p class="g-muted">No scores yet. Be the first!</p>`;
+    const rows = data.top.slice(0, 15).map((r, i) => `<tr class="${r.player === me ? "me" : ""}"><td>${["🥇", "🥈", "🥉"][i] || i + 1}</td><td>${esc(r.player)}</td><td class="num">${Number(r.score).toLocaleString()}</td></tr>`).join("");
+    return `<table class="g-board"><tbody>${rows}</tbody></table>
+      <p class="g-muted">${data.local ? "Scores on this device only (the family leaderboard isn't hooked up yet)." : `${data.games || 0} games played by the family so far.`}</p>`;
+  }
+  async function fillBoard(el, me) {
+    el.innerHTML = `<p class="g-muted">Loading the leaderboard...</p>`;
+    try { el.innerHTML = boardHTML(await lb.top(), me); } catch { el.innerHTML = `<p class="g-muted">Couldn't reach the leaderboard right now.</p>`; }
+  }
+
+  /* ---------- Dialog shell ---------- */
+  function ensureDialog() {
+    if (dlg) return;
+    dlg = document.createElement("dialog");
+    dlg.className = "gamebox";
+    dlg.innerHTML = `
+      <div class="g-screen" id="gIntro"></div>
+      <div class="g-screen g-play hidden" id="gPlay">
+        <div class="g-hud"><span id="gHome">🏠 0/0</span><span id="gScore">⭐ 0</span><span id="gTime">⏱ 0:00</span><button class="g-x" data-close aria-label="Close the game">✕</button></div>
+        <canvas id="gCanvas"></canvas>
+        <div class="g-quiz hidden" id="gQuiz"></div>
+      </div>
+      <div class="g-screen hidden" id="gDone"></div>`;
+    document.body.appendChild(dlg);
+    dlg.addEventListener("click", e => { if (e.target.closest("[data-close]")) close(); });
+    dlg.addEventListener("close", stopGame);
+  }
+  function show(id) { ["gIntro", "gPlay", "gDone"].forEach(s => dlg.querySelector("#" + s).classList.toggle("hidden", s !== id)); }
+  function close() { stopGame(); dlg.close(); }
+
+  function intro() {
+    show("gIntro");
+    const saved = Number(store.get(PLAYER_KEY));
+    const groups = {};
+    people.forEach(p => (groups[p.fam] ||= []).push(p));
+    const opts = Object.entries(groups).map(([fam, list]) => `<optgroup label="${esc(fam)}">${list.map(p => `<option value="${p.n}" ${p.n === saved ? "selected" : ""}>${esc(p.name)} (#${p.n})</option>`).join("")}</optgroup>`).join("");
+    const el = dlg.querySelector("#gIntro");
+    el.innerHTML = `
+      <button class="g-x" data-close aria-label="Close the game">✕</button>
+      <div class="g-title"><span class="g-sun">☀️</span><h2>The Great South Roundup</h2><p>You found the secret game!</p></div>
+      <div class="g-how">
+        <p><b>The cousins are loose!</b> Walk up to a cousin to scoop them up, then take them home to the right family's house.</p>
+        <ul>
+          <li>🏠 Right house first try: <b>+${PTS.first}</b> (then +${PTS.second})</li>
+          <li>🚪 Wrong house: <b>${PTS.wrong}</b></li>
+          <li>❓ Pop quiz right: <b>+${PTS.bonus}</b></li>
+          <li>⏱ Finish fast for a time bonus</li>
+        </ul>
+        <p class="g-muted">Tap or drag to walk (arrow keys work too). New cousins every game.</p>
+      </div>
+      <label class="g-who">Who's playing?
+        <select id="gWho"><option value="">Pick your name...</option>${opts}</select></label>
+      <button class="g-go" id="gGo">Start the roundup</button>
+      <h3 class="g-h3">🏆 Leaderboard</h3>
+      <div id="gBoard"></div>`;
+    const who = el.querySelector("#gWho"), go = el.querySelector("#gGo");
+    const sync = () => { go.disabled = !who.value; };
+    who.onchange = () => { store.set(PLAYER_KEY, who.value); sync(); };
+    sync();
+    go.onclick = () => { player = people.find(p => p.n === Number(who.value)); if (player) startGame(); };
+    fillBoard(el.querySelector("#gBoard"), player && `${player.label}`);
+  }
+
+  /* ---------- Game ---------- */
+  let G = null, raf = 0;
+
+  function startGame() {
+    show("gPlay");
+    track("game-start", "Started the roundup game");
+    const chosen = families.flatMap(f => shuffle(f.kids).slice(0, PER_FAMILY));
+    const quizIdx = new Set(shuffle(chosen.map((_, i) => i)).slice(0, BONUS_QUESTIONS));
+    const canvas = dlg.querySelector("#gCanvas");
+    G = {
+      canvas, ctx: canvas.getContext("2d"), w: 0, h: 0, s: 1,
+      p: { x: 0, y: 0, tx: null, ty: null, dir: 1, step: 0 },
+      keys: {}, pointer: false,
+      cousins: chosen.map((c, i) => ({ c, x: 0, y: 0, tx: 0, ty: 0, retarget: 0, shy: Math.random() < 0.35, state: "loose", quiz: quizIdx.has(i), misses: 0, tried: new Set(), step: Math.random() * 6, bubble: null })),
+      carry: null, houses: [], fx: [], score: 0, right: 0, wrong: 0, quizRight: 0, quizzes: 0,
+      t: 0, paused: false, last: performance.now(), done: false, homeCount: 0, total: chosen.length,
+      wrongCooldown: 0, intro: 3
+    };
+    layout(true);
+    G.onResize = () => layout(false);
+    window.addEventListener("resize", G.onResize);
+    G.onKey = e => {
+      const k = { ArrowUp: "u", ArrowDown: "d", ArrowLeft: "l", ArrowRight: "r", w: "u", s: "d", a: "l", d: "r", W: "u", S: "d", A: "l", D: "r" }[e.key];
+      if (!k) return;
+      if (dlg.querySelector("#gQuiz").classList.contains("hidden")) e.preventDefault();
+      G.keys[k] = e.type === "keydown";
+      if (G.keys[k]) { G.p.tx = G.p.ty = null; }
+    };
+    window.addEventListener("keydown", G.onKey); window.addEventListener("keyup", G.onKey);
+    const aim = e => { const r = canvas.getBoundingClientRect(); G.p.tx = e.clientX - r.left; G.p.ty = e.clientY - r.top; };
+    canvas.onpointerdown = e => { G.pointer = true; canvas.setPointerCapture(e.pointerId); aim(e); };
+    canvas.onpointermove = e => { if (G.pointer) aim(e); };
+    canvas.onpointerup = canvas.onpointercancel = () => { G.pointer = false; };
+    hud();
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(loop);
+  }
+
+  function stopGame() {
+    cancelAnimationFrame(raf);
+    if (!G) return;
+    window.removeEventListener("resize", G.onResize);
+    window.removeEventListener("keydown", G.onKey); window.removeEventListener("keyup", G.onKey);
+    G = null;
+  }
+
+  // Houses sit along the long sides of the field: top and bottom rows when wide, left and right columns when tall.
+  function layout(first) {
+    const c = G.canvas, dpr = window.devicePixelRatio || 1;
+    const w = c.clientWidth, h = c.clientHeight;
+    const oldW = G.w || w, oldH = G.h || h;
+    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+    G.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    G.w = w; G.h = h; G.s = clamp(Math.min(w, h) / 520, 0.75, 1.3);
+    const n = families.length, half = Math.ceil(n / 2), gap = 8 * G.s;
+    G.houses = families.map((f, i) => {
+      const side = i < half ? 0 : 1, k = side ? i - half : i, cnt = side ? n - half : half;
+      let x, y, hw, hh;
+      if (w >= h) {
+        hw = (w - gap * (cnt + 1)) / cnt; hh = clamp(h * 0.2, 60, 120);
+        x = gap + k * (hw + gap); y = side ? h - hh - gap : gap;
+      } else {
+        hw = clamp(w * 0.27, 84, 150); hh = Math.min((h - gap * (cnt + 1)) / cnt, hw * 1.05);
+        const space = (h - hh * cnt) / (cnt + 1); // spread the houses evenly down each side
+        y = space + k * (hh + space); x = side ? w - hw - gap : gap;
+      }
+      const old = G.houses.find(o => o.f === f);
+      return { f, x, y, w: hw, h: hh, home: old ? old.home : 0, glow: old ? old.glow : 0, need: G.cousins.filter(c => c.c.family === f).length };
+    });
+    const fieldBox = field();
+    if (first) {
+      G.p.x = w / 2; G.p.y = h / 2;
+      G.cousins.forEach(c => { // start everyone a few steps away from the player
+        let pt; do { pt = randomSpot(fieldBox); } while (Math.hypot(pt.x - w / 2, pt.y - h / 2) < 90 * G.s);
+        c.x = pt.x; c.y = pt.y; c.tx = c.x; c.ty = c.y;
+      });
+    } else {
+      const sx = w / oldW, sy = h / oldH;
+      [G.p, ...G.cousins].forEach(o => { o.x *= sx; o.y *= sy; if (o.tx != null) { o.tx *= sx; o.ty *= sy; } });
+    }
+  }
+  function field() {
+    const pad = 14 * G.s;
+    if (G.w >= G.h) { const top = G.houses[0].y + G.houses[0].h, bot = G.houses[G.houses.length - 1].y; return { x0: pad, x1: G.w - pad, y0: top + pad * 2, y1: bot - pad }; }
+    const left = G.houses[0].x + G.houses[0].w, right = G.houses[G.houses.length - 1].x;
+    return { x0: left + pad, x1: right - pad, y0: pad * 2, y1: G.h - pad };
+  }
+  const randomSpot = b => ({ x: b.x0 + Math.random() * (b.x1 - b.x0), y: b.y0 + Math.random() * (b.y1 - b.y0) });
+
+  function loop(now) {
+    if (!G) return;
+    const dt = Math.min(0.05, (now - G.last) / 1000); G.last = now;
+    if (!G.paused && !G.done) update(dt);
+    draw();
+    raf = requestAnimationFrame(loop);
+  }
+
+  function update(dt) {
+    const p = G.p, s = G.s, speed = 230 * s;
+    G.t += dt; G.intro = Math.max(0, G.intro - dt); G.wrongCooldown = Math.max(0, G.wrongCooldown - dt);
+    // Player movement: keys, or walk toward the tapped spot.
+    let vx = (G.keys.r ? 1 : 0) - (G.keys.l ? 1 : 0), vy = (G.keys.d ? 1 : 0) - (G.keys.u ? 1 : 0);
+    if (!vx && !vy && p.tx != null) {
+      const dx = p.tx - p.x, dy = p.ty - p.y, d = Math.hypot(dx, dy);
+      if (d > 4) { vx = dx / d; vy = dy / d; } else if (!G.pointer) { p.tx = p.ty = null; }
+    }
+    const m = Math.hypot(vx, vy);
+    if (m) { vx /= m; vy /= m; p.x += vx * speed * dt; p.y += vy * speed * dt; p.step += dt * 12; if (vx) p.dir = Math.sign(vx); }
+    const R = 12 * s;
+    p.x = clamp(p.x, R, G.w - R); p.y = clamp(p.y, R * 2, G.h - R);
+    // Houses: bump into them; with a cousin in tow, that's a delivery attempt.
+    for (const H of G.houses) {
+      if (p.x + R > H.x && p.x - R < H.x + H.w && p.y + R > H.y && p.y - R * 2 < H.y + H.h) {
+        if (G.carry) tryDeliver(H);
+        pushOut(p, H, R);
+      }
+      H.glow = Math.max(0, H.glow - dt);
+    }
+    // Cousins wander; shy ones scoot away when you get close.
+    const fb = field();
+    G.cousins.forEach(c => {
+      if (c.state === "loose") {
+        const dx = c.x - p.x, dy = c.y - p.y, d = Math.hypot(dx, dy);
+        let cs = 45 * s;
+        if (c.shy && d < 110 * s && !G.carry) { c.tx = c.x + dx / d * 80 * s; c.ty = c.y + dy / d * 80 * s; cs = speed * 0.55; c.retarget = 0.6; }
+        c.retarget -= dt;
+        if (c.retarget <= 0) { const pt = randomSpot(fb); c.tx = pt.x; c.ty = pt.y; c.retarget = 2 + Math.random() * 3; }
+        const ex = c.tx - c.x, ey = c.ty - c.y, ed = Math.hypot(ex, ey);
+        if (ed > 2) { c.x += ex / ed * cs * dt; c.y += ey / ed * cs * dt; c.step += dt * 10; c.dir = Math.sign(ex) || 1; }
+        c.x = clamp(c.x, fb.x0, fb.x1); c.y = clamp(c.y, fb.y0, fb.y1);
+        if (!G.carry && d < R * 2.2) scoop(c);
+      } else if (c.state === "carried") {
+        const bx = p.x - p.dir * 22 * s, by = p.y + 4 * s, dx = bx - c.x, dy = by - c.y, d = Math.hypot(dx, dy);
+        if (d > 2) { const k = Math.min(1, dt * 10); c.x += dx * k; c.y += dy * k; c.step += dt * 12; c.dir = p.dir; }
+      } else if (c.state === "going") {
+        const H = c.house, dx = H.x + H.w / 2 - c.x, dy = H.y + H.h / 2 - c.y, d = Math.hypot(dx, dy);
+        c.x += dx * Math.min(1, dt * 6); c.y += dy * Math.min(1, dt * 6); c.step += dt * 12;
+        if (d < 6) { c.state = "home"; H.home++; G.homeCount++; hud(); if (G.homeCount === G.total) finish(); }
+      }
+      if (c.bubble) { c.bubble.t -= dt; if (c.bubble.t <= 0) c.bubble = null; }
+    });
+    G.fx = G.fx.filter(f => (f.t -= dt) > 0);
+    G.fx.forEach(f => { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += (f.g || 0) * dt; });
+    hud();
+  }
+
+  function pushOut(o, H, R) {
+    const l = o.x + R - H.x, r = H.x + H.w - (o.x - R), t = o.y + R - H.y, b = H.y + H.h - (o.y - R * 2);
+    const mn = Math.min(l, r, t, b);
+    if (mn === l) o.x -= l; else if (mn === r) o.x += r; else if (mn === t) o.y -= t; else o.y += b;
+    o.tx = o.ty = null;
+  }
+
+  function scoop(c) {
+    c.state = "carried"; G.carry = c;
+    c.bubble = { text: `I'm ${c.c.label}! Take me home!`, t: 2.6 };
+    if (c.quiz) quiz(c);
+  }
+
+  function tryDeliver(H) {
+    const c = G.carry;
+    if (H.f === c.c.family) {
+      const pts = c.misses === 0 ? PTS.first : c.misses === 1 ? PTS.second : PTS.later;
+      G.score += pts; G.right++;
+      c.state = "going"; c.house = H; G.carry = null; c.bubble = null;
+      float(H.x + H.w / 2, H.y + H.h / 2, `+${pts}`, "#1B998B");
+      confetti(H.x + H.w / 2, H.y + H.h / 2, H.f.color);
+    } else if (!c.tried.has(H) && G.wrongCooldown <= 0) {
+      c.tried.add(H); // each wrong house costs points once per cousin
+      G.score += PTS.wrong; G.wrong++; c.misses++; G.wrongCooldown = 1;
+      float(G.p.x, G.p.y - 30 * G.s, `${PTS.wrong}`, "#FF6B5B");
+      const hint = c.misses >= 2;
+      if (hint) G.houses.forEach(h => { if (h.f === c.c.family) h.glow = 4; });
+      c.bubble = { text: hint ? "That's not it! Look for the glowing house." : "Nope, that's not my house!", t: 2.2 };
+    }
+    hud();
+  }
+
+  function quiz(c) {
+    const q = makeQuestion(c.c);
+    if (!q) return;
+    G.paused = true; G.quizzes++;
+    const el = dlg.querySelector("#gQuiz");
+    el.innerHTML = `<div class="g-card"><p class="g-kicker">❓ Pop quiz for +${PTS.bonus}</p><p class="g-q"><b>${esc(c.c.label)}:</b> ${esc(q.q)}</p>
+      <div class="g-opts">${q.options.map(o => `<button>${esc(o)}</button>`).join("")}</div></div>`;
+    el.classList.remove("hidden");
+    el.querySelectorAll(".g-opts button").forEach(b => b.onclick = () => {
+      const ok = b.textContent === q.right;
+      el.querySelectorAll(".g-opts button").forEach(x => { x.disabled = true; if (x.textContent === q.right) x.classList.add("right"); });
+      if (!ok) b.classList.add("wrong");
+      if (ok) { G.score += PTS.bonus; G.quizRight++; float(G.p.x, G.p.y - 30 * G.s, `+${PTS.bonus}`, "#1B998B"); }
+      hud();
+      setTimeout(() => { if (!G) return; el.classList.add("hidden"); G.paused = false; G.last = performance.now(); }, ok ? 700 : 1500);
+    });
+  }
+
+  function float(x, y, text, color) { G.fx.push({ kind: "text", x, y, vx: 0, vy: -40, t: 1.1, text, color }); }
+  function confetti(x, y, color) {
+    for (let i = 0; i < 18; i++) {
+      const a = Math.random() * Math.PI * 2, v = 60 + Math.random() * 140;
+      G.fx.push({ kind: "dot", x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 80, g: 260, t: 0.9 + Math.random() * 0.4, color: Math.random() < 0.5 ? color : "#FFC857" });
+    }
+  }
+
+  function hud() {
+    if (!G) return;
+    dlg.querySelector("#gHome").textContent = `🏠 ${G.homeCount}/${G.total}`;
+    dlg.querySelector("#gScore").textContent = `⭐ ${G.score.toLocaleString()}`;
+    dlg.querySelector("#gTime").textContent = `⏱ ${mmss(G.t)}`;
+  }
+
+  /* ---------- Drawing ---------- */
+  function draw() {
+    const { ctx, w, h, s } = G;
+    ctx.clearRect(0, 0, w, h);
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, "#A8DD8C"); g.addColorStop(1, "#86C96E");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    // A few flowers, placed the same way every frame.
+    for (let i = 0; i < 40; i++) {
+      const fx = (Math.sin(i * 12.9898) * 43758.5453 % 1 + 1) % 1 * w, fy = (Math.sin(i * 78.233) * 12543.123 % 1 + 1) % 1 * h;
+      ctx.fillStyle = ["#FFF8EE", "#FFC857", "#FF9F8F"][i % 3]; ctx.beginPath(); ctx.arc(fx, fy, 2.2 * s, 0, 7); ctx.fill();
+    }
+    G.houses.forEach(drawHouse);
+    const order = [...G.cousins.filter(c => c.state !== "home")].sort((a, b) => a.y - b.y);
+    order.forEach(c => drawPerson(c.x, c.y, "#FFFFFF", c.c.sex === "F", c.c.label, c.step, c.dir || 1, false));
+    drawPerson(G.p.x, G.p.y, "#FFC857", player.sex === "F", "You", G.p.step, G.p.dir, true);
+    order.forEach(c => { if (c.bubble) bubble(c.x, c.y - 44 * s, c.bubble.text); });
+    G.fx.forEach(f => {
+      ctx.globalAlpha = Math.min(1, f.t * 2);
+      if (f.kind === "text") { ctx.fillStyle = f.color; ctx.font = `800 ${Math.round(20 * s)}px "DM Sans", sans-serif`; ctx.textAlign = "center"; ctx.fillText(f.text, f.x, f.y); }
+      else { ctx.fillStyle = f.color; ctx.fillRect(f.x, f.y, 5 * s, 5 * s); }
+      ctx.globalAlpha = 1;
+    });
+    if (G.intro > 0) {
+      ctx.save(); ctx.globalAlpha = Math.min(1, G.intro); ctx.textAlign = "center"; ctx.lineWidth = 5; ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.fillStyle = "#0B3954";
+      ctx.font = `800 ${Math.round(24 * s)}px "Bricolage Grotesque", Georgia, serif`;
+      ctx.strokeText("Round up the cousins!", w / 2, h / 2 - 40 * s); ctx.fillText("Round up the cousins!", w / 2, h / 2 - 40 * s); ctx.restore();
+    }
+  }
+
+  function drawHouse(H) {
+    const { ctx, s } = G, roof = Math.min(H.h * 0.32, 34 * s);
+    ctx.save();
+    if (H.glow > 0) { ctx.shadowColor = "#FFE08A"; ctx.shadowBlur = 18 + 10 * Math.sin(G.t * 10); }
+    ctx.fillStyle = H.f.color;
+    ctx.beginPath(); ctx.moveTo(H.x - 3, H.y + roof); ctx.lineTo(H.x + H.w / 2, H.y); ctx.lineTo(H.x + H.w + 3, H.y + roof); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#FFF8EE"; roundRect(H.x + 4, H.y + roof, H.w - 8, H.h - roof, 6 * s); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = H.f.color; ctx.globalAlpha = 0.18; roundRect(H.x + 4, H.y + roof, H.w - 8, H.h - roof, 6 * s); ctx.fill(); ctx.globalAlpha = 1;
+    // Name, split over two lines at the "&".
+    const parts = H.f.fam.includes("&") ? H.f.fam.split(/\s*&\s*/).map((t, i) => i === 0 ? t + " &" : t) : [H.f.fam];
+    let fs = Math.round(13 * s);
+    ctx.font = `700 ${fs}px "DM Sans", sans-serif`;
+    while (fs > 9 && Math.max(...parts.map(t => ctx.measureText(t).width)) > H.w - 14) { fs--; ctx.font = `700 ${fs}px "DM Sans", sans-serif`; }
+    ctx.fillStyle = "#0B3954"; ctx.textAlign = "center";
+    const body = H.h - roof, cy = H.y + roof + body / 2 - (parts.length - 1) * fs * 0.55 - 4 * s;
+    parts.forEach((t, i) => ctx.fillText(t, H.x + H.w / 2, cy + i * fs * 1.1 + fs * 0.35));
+    // A dot for each cousin this house is waiting on.
+    const r = 4 * s, total = H.need, dy = H.y + H.h - 9 * s;
+    for (let i = 0; i < total; i++) {
+      ctx.beginPath(); ctx.arc(H.x + H.w / 2 + (i - (total - 1) / 2) * r * 3, dy, r, 0, 7);
+      ctx.fillStyle = i < H.home ? H.f.color : "rgba(11,57,84,.18)"; ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawPerson(x, y, shirt, girl, name, step, dir, isPlayer) {
+    const { ctx, s } = G, bob = Math.sin(step) * 2 * s;
+    ctx.save();
+    ctx.fillStyle = "rgba(0,0,0,.15)"; ctx.beginPath(); ctx.ellipse(x, y + 12 * s, 11 * s, 4 * s, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = "#1C2B36"; ctx.lineWidth = 3 * s; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(x - 4 * s, y + 4 * s); ctx.lineTo(x - 4 * s + bob, y + 11 * s); ctx.moveTo(x + 4 * s, y + 4 * s); ctx.lineTo(x + 4 * s - bob, y + 11 * s); ctx.stroke();
+    ctx.fillStyle = shirt; ctx.strokeStyle = "rgba(11,57,84,.35)"; ctx.lineWidth = 1;
+    roundRect(x - 9 * s, y - 10 * s, 18 * s, 16 * s, 5 * s); ctx.fill(); ctx.stroke();
+    const hy = y - 18 * s;
+    if (girl) { ctx.fillStyle = "#6B4226"; ctx.beginPath(); ctx.arc(x - 8 * s, hy + 3 * s, 3.5 * s, 0, 7); ctx.arc(x + 8 * s, hy + 3 * s, 3.5 * s, 0, 7); ctx.fill(); }
+    ctx.fillStyle = "#F2C9A0"; ctx.beginPath(); ctx.arc(x, hy, 8 * s, 0, 7); ctx.fill();
+    ctx.fillStyle = "#6B4226"; ctx.beginPath(); ctx.arc(x, hy - 1 * s, 8.2 * s, Math.PI * 1.05, Math.PI * 1.95); ctx.fill();
+    if (isPlayer) { ctx.fillStyle = "#0B3954"; ctx.fillRect(x - 9 * s, hy - 9 * s, 18 * s, 4 * s); ctx.fillRect(x - 6 * s, hy - 13 * s, 12 * s, 5 * s); ctx.fillStyle = "#FFC857"; ctx.fillRect(x - 2 * s, hy - 12 * s, 4 * s, 3 * s); }
+    ctx.fillStyle = "#1C2B36"; ctx.beginPath(); ctx.arc(x - 3 * s + dir * 1.2 * s, hy + 1 * s, 1.2 * s, 0, 7); ctx.arc(x + 3 * s + dir * 1.2 * s, hy + 1 * s, 1.2 * s, 0, 7); ctx.fill();
+    ctx.font = `700 ${Math.round(11 * s)}px "DM Sans", sans-serif`; ctx.textAlign = "center";
+    ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.strokeText(name, x, hy - 13 * s - (isPlayer ? 4 * s : 0));
+    ctx.fillStyle = isPlayer ? "#B5651D" : "#0B3954"; ctx.fillText(name, x, hy - 13 * s - (isPlayer ? 4 * s : 0));
+    ctx.restore();
+  }
+
+  function bubble(x, y, text) {
+    const { ctx, s, w } = G;
+    ctx.save();
+    ctx.font = `600 ${Math.round(12 * s)}px "DM Sans", sans-serif`;
+    const tw = ctx.measureText(text).width + 16 * s, th = 22 * s;
+    const bx = clamp(x - tw / 2, 4, w - tw - 4), by = Math.max(4, y - th);
+    ctx.fillStyle = "#fff"; ctx.strokeStyle = "rgba(11,57,84,.25)";
+    roundRect(bx, by, tw, th, 10 * s); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#1C2B36"; ctx.textAlign = "center"; ctx.fillText(text, bx + tw / 2, by + th * 0.68);
+    ctx.restore();
+  }
+
+  function roundRect(x, y, w, h, r) {
+    const c = G.ctx; c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+  }
+
+  /* ---------- Finish ---------- */
+  function finish() {
+    G.done = true;
+    const secs = Math.round(G.t), timeBonus = Math.max(0, PAR_SECONDS - secs) * PTS.perSecond;
+    const total = G.score + timeBonus;
+    const entry = { player: player.label, n: player.n, score: total, secs, right: G.right, wrong: G.wrong, quiz: `${G.quizRight}/${G.quizzes}`, v: VERSION, at: new Date().toISOString() };
+    track("game-finish", "Finished the roundup game");
+    setTimeout(() => {
+      stopGame(); show("gDone");
+      const el = dlg.querySelector("#gDone");
+      el.innerHTML = `
+        <button class="g-x" data-close aria-label="Close the game">✕</button>
+        <div class="g-title"><span class="g-sun">🎉</span><h2>Everybody's home!</h2><p>Nice work, ${esc(player.name)}. Next stop: Miami.</p></div>
+        <div class="g-final"><b>${total.toLocaleString()}</b><span>points</span></div>
+        <ul class="g-break">
+          <li><span>Cousins home</span><b>${entry.right}</b></li>
+          <li><span>Wrong houses</span><b>${entry.wrong}</b></li>
+          <li><span>Pop quizzes</span><b>${entry.quiz}</b></li>
+          <li><span>Time</span><b>${mmss(secs)} (+${timeBonus} bonus)</b></li>
+        </ul>
+        <button class="g-go" id="gAgain">Play again</button>
+        <h3 class="g-h3">🏆 Leaderboard</h3>
+        <div id="gBoard2"><p class="g-muted">Saving your score...</p></div>`;
+      el.querySelector("#gAgain").onclick = startGame;
+      const board = el.querySelector("#gBoard2");
+      lb.submit(entry).then(d => { board.innerHTML = boardHTML(d, player.label); })
+        .catch(() => { board.innerHTML = `<p class="g-muted">Couldn't reach the leaderboard. Your score is saved on this device.</p>`; });
+    }, 900);
+  }
+
+  /* ---------- Open ---------- */
+  window.Roundup = {
+    // Test hook for local previews only: lets a test script see the game state.
+    get _g() { return /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? G : undefined; },
+    open(data) {
+      D = data;
+      if (!people) buildFamilies();
+      ensureDialog();
+      if (!dlg.open) dlg.showModal();
+      if (!player) { const saved = Number(store.get(PLAYER_KEY)); player = people.find(p => p.n === saved) || null; }
+      intro();
+      track("game-open", "Found the sun game");
+    }
+  };
+})();

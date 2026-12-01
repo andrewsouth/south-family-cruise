@@ -263,6 +263,56 @@
   .act .peek { margin-top: .5rem; font-size: .78rem; color: var(--sea); opacity: .8; }
   dialog.shippop { border: 0; border-radius: 22px; padding: 0; width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 32px); box-shadow: 0 24px 80px rgba(0,0,0,.35); }
   dialog.shippop::backdrop { background: rgba(10,25,40,.55); }
+
+  /* Sun Easter egg: The Great South Roundup (game.js) */
+  .hero .sun { z-index: 2; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .hero .sun:hover { filter: brightness(1.08); }
+  .hero .sun.nudge { animation: glow 6s ease-in-out infinite, nudge .9s ease-in-out; }
+  @keyframes nudge { 20% { rotate: -12deg; } 40% { rotate: 10deg; } 60% { rotate: -6deg; } 80% { rotate: 3deg; } }
+  dialog.gamebox { border: 0; padding: 0; border-radius: 22px; width: min(900px, calc(100vw - 32px)); height: min(720px, calc(100dvh - 32px));
+    max-width: none; max-height: none; background: var(--sand); color: var(--ink); box-shadow: 0 24px 80px rgba(0,0,0,.35); overflow: hidden; }
+  dialog.gamebox::backdrop { background: rgba(10,25,40,.6); }
+  @media (max-width: 640px) { dialog.gamebox { width: 100vw; height: 100dvh; border-radius: 0; } }
+  .g-screen { position: relative; height: 100%; overflow-y: auto; padding: 1.2rem 1.2rem 2rem; }
+  .g-screen > * { max-width: 520px; margin-left: auto; margin-right: auto; }
+  .g-play { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .g-play > * { max-width: none; margin: 0; }
+  .g-play canvas { flex: 1; width: 100%; min-height: 0; display: block; touch-action: none; }
+  .g-hud { display: flex; gap: .4rem; align-items: center; padding: .55rem .8rem; background: var(--sea); color: #fff; font-weight: 700; }
+  .g-hud span { flex: 1; text-align: center; white-space: nowrap; }
+  .g-x { position: absolute; top: .7rem; right: .7rem; width: 2.2rem; height: 2.2rem; border-radius: 50%; border: 0; background: rgba(11,57,84,.08); color: var(--sea); font-weight: 700; }
+  .g-hud .g-x { position: static; background: rgba(255,255,255,.15); color: #fff; flex: none; }
+  .g-title { text-align: center; padding-top: .6rem; }
+  .g-title h2 { color: var(--sea); font-size: 1.9rem; margin: .3rem 0 .2rem; }
+  .g-title p { margin: 0; color: var(--muted); }
+  .g-sun { font-size: 2.6rem; display: inline-block; animation: glow 3s ease-in-out infinite; }
+  .g-how { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: .9rem 1.1rem; margin-top: 1rem; }
+  .g-how p { margin: .2rem 0; } .g-how ul { margin: .5rem 0; padding-left: 1.2rem; }
+  .g-muted { color: var(--muted); font-size: .9rem; }
+  .g-who { display: block; font-weight: 700; color: var(--sea); margin-top: 1rem; }
+  .g-who select { display: block; width: 100%; margin-top: .35rem; font: inherit; padding: .7rem .8rem; border: 2px solid var(--line); border-radius: 12px; background: #fff; }
+  .g-go { display: block; width: 100%; margin-top: .9rem; padding: .85rem; border: 0; border-radius: 12px; background: var(--coral); color: #fff; font-weight: 700; font-size: 1.05rem; }
+  .g-go:disabled { opacity: .45; cursor: default; }
+  .g-h3 { color: var(--sea); margin-top: 1.4rem !important; font-size: 1.2rem; }
+  .g-board { width: 100%; border-collapse: collapse; margin-top: .5rem; background: #fff; border-radius: 12px; overflow: hidden; }
+  .g-board td { padding: .45rem .7rem; border-bottom: 1px solid var(--line); }
+  .g-board td:first-child { width: 2.5rem; text-align: center; }
+  .g-board td.num { text-align: right; font-weight: 700; color: var(--sea); }
+  .g-board tr.me td { background: #FFF1C7; }
+  .g-quiz { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(10,25,40,.45); padding: 16px; }
+  .g-card { background: #fff; border-radius: 18px; padding: 1.1rem 1.2rem; width: 100%; max-width: 400px; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
+  .g-kicker { margin: 0; color: var(--teal); font-weight: 700; font-size: .9rem; }
+  .g-q { margin: .3rem 0 .8rem; font-size: 1.1rem; }
+  .g-opts { display: grid; gap: .5rem; }
+  .g-opts button { padding: .7rem; border: 2px solid var(--line); border-radius: 12px; background: var(--sand); font-weight: 600; color: var(--ink); }
+  .g-opts button.right { background: #D9F2E6; border-color: var(--teal); }
+  .g-opts button.wrong { background: #FFE1DC; border-color: var(--coral); }
+  .g-final { text-align: center; margin: 1rem auto .4rem; }
+  .g-final b { display: block; font-family: var(--display); font-size: 3.4rem; color: var(--coral); line-height: 1; }
+  .g-final span { color: var(--muted); }
+  .g-break { list-style: none; padding: 0; background: #fff; border: 1px solid var(--line); border-radius: 14px; }
+  .g-break li { display: flex; justify-content: space-between; padding: .45rem .9rem; border-bottom: 1px solid var(--line); }
+  .g-break li:last-child { border-bottom: 0; }
   .shippop .pophead { padding: 1.1rem 3.2rem .4rem 1.3rem; }
   .shippop .pophead h3 { color: var(--sea); font-size: 1.3rem; }
   .shippop .pophead p { margin: .3rem 0 0; }
@@ -369,6 +419,7 @@
   function gcReady() { while (gcQueue.length) window.goatcounter.count(gcQueue.shift()); }
 </script>
 <script data-goatcounter="https://southcruise.goatcounter.com/count" data-goatcounter-settings='{"no_onload": true}' async src="https://gc.zgo.at/count.js" onload="gcReady()"></script>
+<script src="game.js" defer></script>
 </head>
 <body>
 
@@ -386,7 +437,7 @@
 
 <div id="app" class="hidden">
   <div class="hero" id="hero">
-    <div class="sun"></div>
+    <div class="sun" id="sun" role="button" tabindex="0" aria-label="The sun"></div>
     <div class="wrap inner" id="heroInner"></div>
     <svg class="waves back" viewBox="0 0 2880 80" preserveAspectRatio="none" aria-hidden="true"><path fill="#FFF8EE" d="M0 40 Q180 5 360 40 T720 40 T1080 40 T1440 40 T1800 40 T2160 40 T2520 40 T2880 40 V80 H0Z"/></svg>
     <svg class="waves" viewBox="0 0 2880 80" preserveAspectRatio="none" aria-hidden="true"><path fill="#FFF8EE" d="M0 50 Q240 18 480 50 T960 50 T1440 50 T1920 50 T2400 50 T2880 50 V80 H0Z"/></svg>
@@ -512,6 +563,11 @@ function start(data) {
   $("lockBtn").onclick = () => { local.del(PW_KEY); location.reload(); };
   window.addEventListener("hashchange", route);
   window.addEventListener("resize", () => { if (location.hash.startsWith("#/schedule")) drawGantt(); });
+  // Easter egg: the sun opens The Great South Roundup (game.js). It gives a little wiggle now and then as a hint.
+  const sun = $("sun"), play = () => window.Roundup && window.Roundup.open(D);
+  sun.onclick = play;
+  sun.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); play(); } };
+  setInterval(() => { sun.classList.remove("nudge"); void sun.offsetWidth; sun.classList.add("nudge"); }, 25000);
   route();
   setInterval(tick, 1000);
 }
