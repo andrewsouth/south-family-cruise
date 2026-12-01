@@ -279,8 +279,8 @@
   .tags { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; align-items: center; }
   .opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; }
   .opt { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
-  .opt figure { margin: 0; aspect-ratio: 3 / 2; background: #DCEFF5; }
-  .opt figure img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .opt figure { position: relative; margin: 0; height: 190px; flex: none; background: #DCEFF5; overflow: hidden; }
+  .opt figure img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
   .optbody { padding: .9rem 1.1rem 1rem; display: flex; flex-direction: column; gap: .35rem; flex: 1; }
   .optbody h3 { color: var(--sea); font-size: 1.1rem; }
   .optbody p { margin: 0 0 .2rem; }
@@ -941,8 +941,6 @@ const NASSAU_OPTIONS = [
     "Pearl Island directly, or Royal Caribbean", "About $85 adults, $45 kids 4 to 12; with snorkeling about $100 and $60", ["Royal Caribbean"]],
   ["enc:nassau-catamaran.jpg", "Catamaran sail and snorkel", "About 3 hours of sailing, with a stop to snorkel a reef. Leaves from the harbor by the pier.",
     "Royal Caribbean, or a local operator like Seahorse", "About $80 to $120 adults, $65 to $75 kids", ["Royal Caribbean"]],
-  ["nassau-pigs.jpg", "Swimming pigs", "A boat ride to Rose Island to swim with the pigs, 20 to 30 minutes each way. Make sure the tour actually includes the pigs.",
-    "Royal Caribbean, or a local water taxi", "About $105 adults, $95 kids through Royal Caribbean; $70 to $135 elsewhere", ["cdorobek", "CC BY 2.0", "https://creativecommons.org/licenses/by/2.0/", COMMONS + "Vorobek_Bahamas_-_swimming_pigs.jpg"]],
   ["enc:nassau-junkanoo.jpg", "Junkanoo Beach", "A free public beach, about a 13-minute walk from the ship. Busy, with no lifeguards.",
     "Nothing to book", "Free; a chair and umbrella run about $20 to $40", ["Nassau Cruise Port"]],
   ["nassau-straw-market.jpg", "Downtown on foot", "The Straw Market and Parliament Square are a 5-minute walk. The Queen's Staircase and Fort Fincastle are about 15 minutes, uphill.",
