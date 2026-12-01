@@ -454,6 +454,8 @@ const gdir = (from, to) => `https://www.google.com/maps/dir/?api=1&origin=${enco
 const mapLinks = (addr, extra = []) => `<span class="maplinks"><a href="${gmap(addr)}" target="_blank" rel="noopener">📍 Open in Maps</a>${
   [[D.hotel.address, addr, "🚗 Driving directions from the hotel"], ...extra].filter(([f, to]) => f !== to)
     .map(([f, to, label]) => `<a href="${gdir(f, to)}" target="_blank" rel="noopener">${label}</a>`).join("")}</span>`;
+// The church address, from the Good to Know "Church on Sunday" card.
+const churchAddr = () => (D.goodToKnow.find(g => /church/i.test(g[2])) || [])[4];
 // Plain text from the sheet: escape it, then turn **words** into bold.
 const bold = text => esc(text).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
 // Data text can say {{maps:ADDRESS}} to get map and directions links.
@@ -597,7 +599,7 @@ VIEWS.schedule = () => `
         <span class="pill tag" style="background:${PHASE_COLOR[d.phase]};color:#fff">${D.phases.find(p => p.id === d.phase).name}</span>
         <div class="icon">${d.icon}</div><div class="date">${esc(d.date)}</div><h3>${esc(d.label)}</h3>
         ${d.note ? `<p class="note">${esc(d.note)}</p>` : ""}
-        ${d.blocks.length ? `<ul>${d.blocks.map(([w, x]) => `<li><i>${esc(w)}</i>${esc(x)}</li>`).join("")}</ul>` : ""}
+        ${d.blocks.length ? `<ul>${d.blocks.map(([w, x]) => `<li><i>${esc(w)}</i>${esc(x)}${/^Church\b/.test(x) && churchAddr() ? mapLinks(churchAddr()) : ""}</li>`).join("")}</ul>` : ""}
       </div>`).join("")}</div></section>`;
 
 const drawGantt = () => Object.keys(CHARTS).forEach(drawChart);
@@ -703,7 +705,7 @@ function showDetail(id, ev) {
   if (!ev) { box.innerHTML = ""; return; }
   const when = ev.style === "fam" ? "" : `${fDayTime(ev.start)} to ${fDay(ev.start) === fDay(ev.end) ? fTime(ev.end) : fDayTime(ev.end)}`;
   box.innerHTML = `<span class="dot" style="background:${STYLE_COLOR[ev.style]}"></span>
-    <div><h3>${esc(ev.title || ev.label)}</h3>${when ? `<div class="when">${when}</div>` : ""}<p>${esc(ev.detail)}</p></div>`;
+    <div><h3>${esc(ev.title || ev.label)}</h3>${when ? `<div class="when">${when}</div>` : ""}<p>${esc(ev.detail)}</p>${ev.label === "Church" && churchAddr() ? mapLinks(churchAddr()) : ""}</div>`;
 }
 
 /* ---------- Travel ---------- */
