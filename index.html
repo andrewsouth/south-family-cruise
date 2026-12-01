@@ -236,6 +236,11 @@
   .act h3 { color: var(--sea); font-size: 1.1rem; padding-right: 2.2rem; }
   .act p { margin: .35rem 0 .6rem; font-size: .93rem; }
   .act .cat { font-size: .78rem; color: var(--muted); font-weight: 500; }
+  html, body { overflow-x: clip; }
+  .shiphero { position: relative; width: 100vw; margin: 0 calc(50% - 50vw) 1.2rem; aspect-ratio: 8 / 3; max-height: 460px; background: #0B3954; overflow: hidden; }
+  .shiphero img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .shiphero figcaption { position: absolute; left: 0; right: 0; bottom: 0; padding: 1.6rem max(16px, calc(50vw - 534px)) .6rem; color: #fff; font-size: .85rem; background: linear-gradient(transparent, rgba(0,0,0,.55)); }
+  .shiphero figcaption small { display: block; font-size: .7rem; opacity: .85; }
   .act { cursor: pointer; transition: transform .15s, box-shadow .15s; }
   .act:hover { transform: translateY(-2px); box-shadow: 0 12px 32px rgba(28,43,54,.12); }
   .act .peek { margin-top: .5rem; font-size: .78rem; color: var(--sea); opacity: .8; }
@@ -801,6 +806,7 @@ let actCat = "All", actQ = "";
 const FAV_KEY = "south-cruise-favs";
 VIEWS.onboard = () => `
   <section><div class="head"><h2>Free on the ship</h2><p>All included in the fare. Tap any card for photos, or tap ⭐ to build your own list (saved on this device).</p></div>
+    <figure class="shiphero"><img data-enc="rc-ship-hero.jpg" alt="Wonder of the Seas from above"><figcaption>Wonder of the Seas, our ship, from above<small>Photo: Royal Caribbean</small></figcaption></figure>
     <div class="controls"><input class="search" id="actQ" placeholder="🔎 Search, like slide or show" value="${esc(actQ)}"></div>
     <div class="controls">${["All", ...D.onboard.map(c => c.cat), "⭐ My list"].map(c => `<button class="chip ${actCat === c ? "on" : ""}" data-cat="${esc(c)}">${D.onboard.find(o => o.cat === c)?.icon || ""} ${esc(c)}</button>`).join("")}</div>
     <div id="actList"></div></section>
@@ -889,6 +895,7 @@ function showShipPop(a) {
 }
 AFTER.onboard = () => {
   drawActs();
+  fillPrivatePhotos(document.querySelector(".shiphero").parentNode);
   $("actQ").oninput = e => { actQ = e.target.value; drawActs(); };
   document.querySelectorAll("[data-cat]").forEach(b => b.onclick = () => {
     actCat = b.dataset.cat; document.querySelectorAll("[data-cat]").forEach(c => c.classList.toggle("on", c === b)); drawActs();
