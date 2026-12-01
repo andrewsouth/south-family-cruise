@@ -242,6 +242,8 @@
   .act .cat { font-size: .78rem; color: var(--muted); font-weight: 500; }
   html, body { overflow-x: clip; }
   .shiphero { position: relative; width: 100vw; margin: 0 calc(50% - 50vw) 1.2rem; aspect-ratio: 8 / 3; max-height: 460px; background: #0B3954; overflow: hidden; }
+  .shiphero.homehero { aspect-ratio: 2 / 1; max-height: 560px; margin-top: 0; }
+  @media (max-width: 640px) { .shiphero.homehero { aspect-ratio: 4 / 3; } }
   .shiphero img { display: block; width: 100%; height: 100%; object-fit: cover; }
   .shiphero figcaption { position: absolute; left: 0; right: 0; bottom: 0; padding: 1.6rem max(16px, calc(50vw - 534px)) .6rem; color: #fff; font-size: .85rem; background: linear-gradient(transparent, rgba(0,0,0,.55)); }
   .shiphero figcaption small { display: block; font-size: .7rem; opacity: .85; }
@@ -476,7 +478,7 @@ const PAGES = [
   { id: "travel", name: "Travel", icon: "✈️" },
   { id: "rooms", name: "Rooms", icon: "🛏️", hidden: true }, // hidden for now; set hidden to false to bring it back
   { id: "numbers", name: "Family members", icon: "👕" },
-  { id: "onboard", name: "The ship", icon: "🎢" },
+  { id: "onboard", name: "The ship", icon: "🚢" },
   { id: "nassau", name: "Nassau", icon: "🐬" },
   { id: "cococay", name: "CocoCay", icon: "🏖️" },
   { id: "packing", name: "Packing", icon: "🧳" }
@@ -532,12 +534,13 @@ VIEWS.home = () => {
     ["travel", "✈️", "Travel and hotel", `Flights, live tracking, and the hotel. ${missing.length ? `${missing.length} families still need to add plans.` : "Everyone's plans are in."}`],
     ["rooms", "🛏️", "Who's in which room", "Find anyone's stateroom by name or deck."],
     ["numbers", "👕", "Family members", `All ${D.familyNumbers.length} of us, numbered in the order we joined the family. It's the number on the back of your T-shirt.`],
-    ["onboard", "🎢", "The ship", `${free} free things to do, see, and eat on the ship, plus buddy challenges.`],
+    ["onboard", "🚢", "The ship", `${free} free things to do, see, and eat on the ship, plus buddy challenges.`],
     ["nassau", "🐬", "Nassau", "Free things to do near the ship, excursions with prices, and a map."],
     ["cococay", "🏖️", "CocoCay", "Our Perfect Day at CocoCay: beaches, free food, and a map of the island."],
     ["packing", "🧳", "Packing", "What everyone gets, plus a packing list you can check off."]
   ];
   return `
+  <figure class="shiphero homehero"><img data-enc="rc-home-sunset.jpg" alt="Wonder of the Seas at sea at dusk"><figcaption>Wonder of the Seas, our ship<small>Photo: Royal Caribbean</small></figcaption></figure>
   <section><div class="tiles">${tiles.filter(([id]) => !PAGES.find(p => p.id === id)?.hidden).map(([id, ic, h, p]) => `<a class="card tile" href="#/${id}"><div class="icon">${ic}</div><h3>${h}</h3><p>${p}</p><span class="go">Open →</span></a>`).join("")}</div></section>
   <section><div class="head"><h2>The trip</h2><p>Everything booked so far.</p></div>
     <dl class="facts">${D.trip.facts.filter(([k]) => !HIDDEN_FACTS.includes(k)).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></section>
@@ -545,6 +548,8 @@ VIEWS.home = () => {
     <div class="know">${[...D.goodToKnow].filter(g => !HIDDEN_KNOW.includes(g[2])).sort((a, b) => a[0] - b[0]).map(([, ic, k, v, addr]) =>
       `<div class="card"><div class="icon">${esc(ic)}</div><h3>${esc(k)}</h3><p>${bold(v)}</p>${addr ? mapLinks(addr) : ""}</div>`).join("")}</div></section>`;
 };
+
+AFTER.home = () => fillPrivatePhotos(document.querySelector(".homehero").parentNode);
 
 /* ---------- Schedule (bar chart) ---------- */
 const gSel = {};
