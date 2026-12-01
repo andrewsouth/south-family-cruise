@@ -102,14 +102,14 @@
     }
   };
   function boardHTML(data, me) {
-    if (!data || !data.top || !data.top.length) return `<p class="g-muted">No scores yet. Be the first!</p>`;
+    if (!data || !data.top || !data.top.length) return `<p class="rg-muted">No scores yet. Be the first!</p>`;
     const rows = data.top.slice(0, 15).map((r, i) => `<tr class="${r.player === me ? "me" : ""}"><td>${["🥇", "🥈", "🥉"][i] || i + 1}</td><td>${esc(r.player)}</td><td class="num">${Number(r.score).toLocaleString()}</td></tr>`).join("");
-    return `<table class="g-board"><tbody>${rows}</tbody></table>
-      <p class="g-muted">${data.local ? "Scores on this device only (the family leaderboard isn't hooked up yet)." : `${data.games || 0} games played by the family so far.`}</p>`;
+    return `<table class="rg-board"><tbody>${rows}</tbody></table>
+      <p class="rg-muted">${data.local ? "Scores on this device only (the family leaderboard isn't hooked up yet)." : `${data.games || 0} games played by the family so far.`}</p>`;
   }
   async function fillBoard(el, me) {
-    el.innerHTML = `<p class="g-muted">Loading the leaderboard...</p>`;
-    try { el.innerHTML = boardHTML(await lb.top(), me); } catch { el.innerHTML = `<p class="g-muted">Couldn't reach the leaderboard right now.</p>`; }
+    el.innerHTML = `<p class="rg-muted">Loading the leaderboard...</p>`;
+    try { el.innerHTML = boardHTML(await lb.top(), me); } catch { el.innerHTML = `<p class="rg-muted">Couldn't reach the leaderboard right now.</p>`; }
   }
 
   /* ---------- Dialog shell ---------- */
@@ -118,13 +118,13 @@
     dlg = document.createElement("dialog");
     dlg.className = "gamebox";
     dlg.innerHTML = `
-      <div class="g-screen" id="gIntro"></div>
-      <div class="g-screen g-play hidden" id="gPlay">
-        <div class="g-hud"><span id="gHome">🏠 0/0</span><span id="gScore">⭐ 0</span><span id="gTime">⏱ 0:00</span><button class="g-x" data-close aria-label="Close the game">✕</button></div>
+      <div class="rg-screen" id="gIntro"></div>
+      <div class="rg-screen rg-play hidden" id="gPlay">
+        <div class="rg-hud"><span id="gHome">🏠 0/0</span><span id="gScore">⭐ 0</span><span id="gTime">⏱ 0:00</span><button class="rg-x" data-close aria-label="Close the game">✕</button></div>
         <canvas id="gCanvas"></canvas>
-        <div class="g-quiz hidden" id="gQuiz"></div>
+        <div class="rg-quiz hidden" id="gQuiz"></div>
       </div>
-      <div class="g-screen hidden" id="gDone"></div>`;
+      <div class="rg-screen hidden" id="gDone"></div>`;
     document.body.appendChild(dlg);
     dlg.addEventListener("click", e => { if (e.target.closest("[data-close]")) close(); });
     dlg.addEventListener("close", stopGame);
@@ -140,9 +140,9 @@
     const opts = Object.entries(groups).map(([fam, list]) => `<optgroup label="${esc(fam)}">${list.map(p => `<option value="${p.n}" ${p.n === saved ? "selected" : ""}>${esc(p.name)} (#${p.n})</option>`).join("")}</optgroup>`).join("");
     const el = dlg.querySelector("#gIntro");
     el.innerHTML = `
-      <button class="g-x" data-close aria-label="Close the game">✕</button>
-      <div class="g-title"><span class="g-sun">☀️</span><h2>The Great South Roundup</h2><p>You found the secret game!</p></div>
-      <div class="g-how">
+      <button class="rg-x" data-close aria-label="Close the game">✕</button>
+      <div class="rg-title"><span class="rg-sun">☀️</span><h2>The Great South Roundup</h2><p>You found the secret game!</p></div>
+      <div class="rg-how">
         <p><b>The cousins are loose!</b> Walk up to a cousin to scoop them up, then take them home to the right family's house.</p>
         <ul>
           <li>🏠 Right house first try: <b>+${PTS.first}</b> (then +${PTS.second})</li>
@@ -150,12 +150,12 @@
           <li>❓ Pop quiz right: <b>+${PTS.bonus}</b></li>
           <li>⏱ Finish fast for a time bonus</li>
         </ul>
-        <p class="g-muted">Tap or drag to walk (arrow keys work too). New cousins every game.</p>
+        <p class="rg-muted">Tap or drag to walk (arrow keys work too). New cousins every game.</p>
       </div>
-      <label class="g-who">Who's playing?
+      <label class="rg-who">Who's playing?
         <select id="gWho"><option value="">Pick your name...</option>${opts}</select></label>
-      <button class="g-go" id="gGo">Start the roundup</button>
-      <h3 class="g-h3">🏆 Leaderboard</h3>
+      <button class="rg-go" id="gGo">Start the roundup</button>
+      <h3 class="rg-h3">🏆 Leaderboard</h3>
       <div id="gBoard"></div>`;
     const who = el.querySelector("#gWho"), go = el.querySelector("#gGo");
     const sync = () => { go.disabled = !who.value; };
@@ -348,12 +348,12 @@
     if (!q) return;
     G.paused = true; G.quizzes++;
     const el = dlg.querySelector("#gQuiz");
-    el.innerHTML = `<div class="g-card"><p class="g-kicker">❓ Pop quiz for +${PTS.bonus}</p><p class="g-q"><b>${esc(c.c.label)}:</b> ${esc(q.q)}</p>
-      <div class="g-opts">${q.options.map(o => `<button>${esc(o)}</button>`).join("")}</div></div>`;
+    el.innerHTML = `<div class="rg-card"><p class="rg-kicker">❓ Pop quiz for +${PTS.bonus}</p><p class="rg-q"><b>${esc(c.c.label)}:</b> ${esc(q.q)}</p>
+      <div class="rg-opts">${q.options.map(o => `<button>${esc(o)}</button>`).join("")}</div></div>`;
     el.classList.remove("hidden");
-    el.querySelectorAll(".g-opts button").forEach(b => b.onclick = () => {
+    el.querySelectorAll(".rg-opts button").forEach(b => b.onclick = () => {
       const ok = b.textContent === q.right;
-      el.querySelectorAll(".g-opts button").forEach(x => { x.disabled = true; if (x.textContent === q.right) x.classList.add("right"); });
+      el.querySelectorAll(".rg-opts button").forEach(x => { x.disabled = true; if (x.textContent === q.right) x.classList.add("right"); });
       if (!ok) b.classList.add("wrong");
       if (ok) { G.score += PTS.bonus; G.quizRight++; float(G.p.x, G.p.y - 30 * G.s, `+${PTS.bonus}`, "#1B998B"); }
       hud();
@@ -479,22 +479,22 @@
       stopGame(); show("gDone");
       const el = dlg.querySelector("#gDone");
       el.innerHTML = `
-        <button class="g-x" data-close aria-label="Close the game">✕</button>
-        <div class="g-title"><span class="g-sun">🎉</span><h2>Everybody's home!</h2><p>Nice work, ${esc(player.name)}. Next stop: Miami.</p></div>
-        <div class="g-final"><b>${total.toLocaleString()}</b><span>points</span></div>
-        <ul class="g-break">
+        <button class="rg-x" data-close aria-label="Close the game">✕</button>
+        <div class="rg-title"><span class="rg-sun">🎉</span><h2>Everybody's home!</h2><p>Nice work, ${esc(player.name)}. Next stop: Miami.</p></div>
+        <div class="rg-final"><b>${total.toLocaleString()}</b><span>points</span></div>
+        <ul class="rg-break">
           <li><span>Cousins home</span><b>${entry.right}</b></li>
           <li><span>Wrong houses</span><b>${entry.wrong}</b></li>
           <li><span>Pop quizzes</span><b>${entry.quiz}</b></li>
           <li><span>Time</span><b>${mmss(secs)} (+${timeBonus} bonus)</b></li>
         </ul>
-        <button class="g-go" id="gAgain">Play again</button>
-        <h3 class="g-h3">🏆 Leaderboard</h3>
-        <div id="gBoard2"><p class="g-muted">Saving your score...</p></div>`;
+        <button class="rg-go" id="gAgain">Play again</button>
+        <h3 class="rg-h3">🏆 Leaderboard</h3>
+        <div id="gBoard2"><p class="rg-muted">Saving your score...</p></div>`;
       el.querySelector("#gAgain").onclick = startGame;
       const board = el.querySelector("#gBoard2");
       lb.submit(entry).then(d => { board.innerHTML = boardHTML(d, player.label); })
-        .catch(() => { board.innerHTML = `<p class="g-muted">Couldn't reach the leaderboard. Your score is saved on this device.</p>`; });
+        .catch(() => { board.innerHTML = `<p class="rg-muted">Couldn't reach the leaderboard. Your score is saved on this device.</p>`; });
     }, 900);
   }
 
