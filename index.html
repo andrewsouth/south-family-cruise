@@ -631,7 +631,7 @@ function drawChart(id) {
     const fits = (s, k = 1) => textW(s) * k + 8 <= w;
     const txt = n ? "" : fits(full) ? full : fits(ev.label) ? ev.label : fits(ev.label, .84) ? ev.label : "";
     const small = txt && !fits(txt);
-    const sel = (gSel[id] || C.first) === ev.key;
+    const sel = gSel[id] === ev.key;
     return `<button class="bar ${cls} ${sel ? "sel" : ""}" data-i="${k}" style="left:${left}px;width:${w}px" title="${esc(ev.title || full)}">
       ${ev.fadeL && t(ev.start) >= wins[i][0] ? '<span class="fade-l"></span>' : ""}<span style="position:relative${small ? ";font-size:.84em" : ""}">${esc(txt)}</span>${ev.fadeR && t(ev.end) <= wins[i][1] ? '<span class="fade-r"></span>' : ""}</button>`;
   }).join("");
@@ -656,12 +656,14 @@ function drawChart(id) {
   el.innerHTML = html;
   el.scrollLeft = scroll;
 
-  el.querySelectorAll(".bar").forEach(b => b.onclick = () => { gSel[id] = evs[+b.dataset.i].key; drawChart(id); });
-  showDetail(id, evs.find(e => e.key === gSel[id]) || evs.find(e => e.label === C.first) || evs[0]);
+  el.querySelectorAll(".bar").forEach(b => b.onclick = () => { const k = evs[+b.dataset.i].key; gSel[id] = gSel[id] === k ? null : k; drawChart(id); });
+  // No details card until someone taps a bar (the Day by day cards cover the basics); tap again to close.
+  showDetail(id, evs.find(e => e.key === gSel[id]));
 }
 
 function showDetail(id, ev) {
   const box = $("d-" + id);
+  box.style.display = ev ? "" : "none";
   if (!ev) { box.innerHTML = ""; return; }
   const when = ev.style === "fam" ? "" : `${fDayTime(ev.start)} to ${fDay(ev.start) === fDay(ev.end) ? fTime(ev.end) : fDayTime(ev.end)}`;
   box.innerHTML = `<span class="dot" style="background:${STYLE_COLOR[ev.style]}"></span>
