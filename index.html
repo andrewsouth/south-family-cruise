@@ -8,6 +8,8 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚢</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
   :root {
@@ -277,6 +279,18 @@
   .plan span { text-align: right; }
   .plan .tbd { color: var(--coral); font-weight: 500; }
   .tags { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; align-items: center; }
+  .mapcard { padding: 0; overflow: hidden; margin-bottom: 1rem; }
+  .map { height: 420px; z-index: 0; }
+  .maplegend { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; padding: .7rem 1rem; font-size: .85rem; }
+  .maplegend i { display: inline-block; width: .8rem; height: .8rem; border-radius: 50%; margin-right: .35rem; vertical-align: -1px; }
+  .maplegend i.free, .pinnum.free { background: var(--teal); }
+  .maplegend i.paid, .pinnum.paid { background: var(--coral); }
+  .pin span { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; color: #fff; font: 700 .8rem "DM Sans", sans-serif; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+  .pinnum { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5rem; height: 1.5rem; border-radius: 50%; color: #fff; font-size: .8rem; font-weight: 700; margin-right: .45rem; vertical-align: 2px; }
+  .pinlist { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: .5rem 1rem; }
+  .pinlist li { line-height: 1.45; }
+  .pinlist b { margin-right: .35rem; color: var(--sea); }
+  @media (max-width: 640px) { .map { height: 340px; } }
   .opthead { color: var(--sea); font-size: 1.2rem; margin: 1.4rem 0 .7rem; }
   .opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; }
   .opt { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
@@ -457,9 +471,10 @@ const PAGES = [
   { id: "schedule", name: "Schedule", icon: "🗓️" },
   { id: "travel", name: "Travel", icon: "✈️" },
   { id: "rooms", name: "Rooms", icon: "🛏️", hidden: true }, // hidden for now; set hidden to false to bring it back
-  { id: "numbers", name: "Family numbers", icon: "👕" },
-  { id: "onboard", name: "Free on board", icon: "🎢" },
-  { id: "ports", name: "Ports", icon: "🏝️" },
+  { id: "numbers", name: "Family members", icon: "👕" },
+  { id: "onboard", name: "The ship", icon: "🎢" },
+  { id: "nassau", name: "Nassau", icon: "🐬" },
+  { id: "cococay", name: "CocoCay", icon: "🏖️" },
   { id: "packing", name: "Packing", icon: "🧳" }
 ];
 
@@ -476,7 +491,8 @@ function start(data) {
 }
 
 function route() {
-  const id = location.hash.replace(/^#\/?/, "");
+  let id = location.hash.replace(/^#\/?/, "");
+  if (id === "ports") id = "nassau"; // old link
   const page = PAGES.find(p => p.id === id && !p.hidden) || PAGES[0];
   $("nav").innerHTML = PAGES.filter(p => !p.hidden).map(p => `<a href="#/${p.id}" class="${p === page ? "active" : ""}">${p.icon} ${p.name}</a>`).join("");
   const home = page.id === "";
@@ -511,16 +527,17 @@ VIEWS.home = () => {
     ["schedule", "🗓️", "Schedule", "The whole week as a bar chart: pre-trip, on the water, and post-trip."],
     ["travel", "✈️", "Travel and hotel", `Flights, live tracking, and the hotel. ${missing.length ? `${missing.length} families still need to add plans.` : "Everyone's plans are in."}`],
     ["rooms", "🛏️", "Who's in which room", "Find anyone's stateroom by name or deck."],
-    ["numbers", "👕", "Family numbers", `All ${D.familyNumbers.length} of us, numbered in the order we joined the family. It's the number on the back of your T-shirt.`],
-    ["onboard", "🎢", "Free on board", `${free} free things to do, see, and eat on the ship, plus buddy challenges.`],
-    ["ports", "🏝️", "Miami, Nassau, and CocoCay", "Photos of each port, things to do in Nassau, and the CocoCay game plan."],
+    ["numbers", "👕", "Family members", `All ${D.familyNumbers.length} of us, numbered in the order we joined the family. It's the number on the back of your T-shirt.`],
+    ["onboard", "🎢", "The ship", `${free} free things to do, see, and eat on the ship, plus buddy challenges.`],
+    ["nassau", "🐬", "Nassau", "Free things to do near the ship, excursions with prices, and a map."],
+    ["cococay", "🏖️", "CocoCay", "Our Perfect Day at CocoCay: beaches, free food, and a map of the island."],
     ["packing", "🧳", "Packing", "What everyone gets, plus a packing list you can check off."]
   ];
   return `
   <section><div class="tiles">${tiles.filter(([id]) => !PAGES.find(p => p.id === id)?.hidden).map(([id, ic, h, p]) => `<a class="card tile" href="#/${id}"><div class="icon">${ic}</div><h3>${h}</h3><p>${p}</p><span class="go">Open →</span></a>`).join("")}</div></section>
   <section><div class="head"><h2>The trip</h2><p>Everything booked so far.</p></div>
     <dl class="facts">${D.trip.facts.filter(([k]) => !HIDDEN_FACTS.includes(k)).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></section>
-  <section><div class="head"><h2>Good to know</h2><p>What we've already found out.</p></div>
+  <section><div class="head"><h2>Good to know</h2><p>Things to know and do before we sail.</p></div>
     <div class="know">${[...D.goodToKnow].filter(g => !HIDDEN_KNOW.includes(g[2])).sort((a, b) => a[0] - b[0]).map(([, ic, k, v, addr]) =>
       `<div class="card"><div class="icon">${esc(ic)}</div><h3>${esc(k)}</h3><p>${bold(v)}</p>${addr ? mapLinks(addr) : ""}</div>`).join("")}</div></section>`;
 };
@@ -734,7 +751,10 @@ VIEWS.travel = () => {
   <section><div class="head"><h2>The hotel</h2><p>Where we stay before (and for some, after) the cruise.</p></div>
     <div class="card hotel"><div class="big">🏨</div><div><h3>${esc(Hh.name)}</h3>
       <div class="addr">${esc(Hh.address)}</div>${mapLinks(Hh.address, [["Miami International Airport (MIA)", Hh.address, "✈️ Directions from the airport"], [Hh.address, "PortMiami, Miami, FL", "🚢 Directions to the cruise port"]])}
-      <ul>${Hh.perks.filter(p => !/^Conference room/i.test(p)).map(p => `<li>${esc(p)}</li>`).join("")}</ul></div></div></section>`;
+      <ul>${Hh.perks.filter(p => !/^Conference room/i.test(p)).map(p => `<li>${esc(p)}</li>`).join("")}</ul></div></div></section>
+  <section><div class="head"><h2>🚢 The cruise port in Miami</h2><p>We board Monday from about 11:30 and sail away at 4:00 pm. The ship is back in Miami Friday at 6:00 am.</p></div>
+    ${photos("miami")}
+    ${mapLinks("PortMiami, Miami, FL")}</section>`;
 };
 AFTER.travel = () => document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => {
   travelTab = b.dataset.tab;
@@ -976,19 +996,64 @@ const optCard = ([f, title, what, book, cost, [who, lic, licUrl, page]]) => `<di
   <div class="optbody"><h3>${esc(title)}</h3><p>${esc(what)}</p>
     <div class="optrow"><b>Book:</b> ${esc(book)}</div><div class="optrow"><b>Cost:</b> ${esc(cost)}</div>
     <small class="credit">Photo: ${page ? `<a href="${page}" target="_blank" rel="noopener">${esc(who)}</a>, <a href="${licUrl}" target="_blank" rel="noopener">${lic}</a>` : esc(who)}</small></div></div>`;
-VIEWS.ports = () => `
-  <section><div class="head"><h2>🚢 Miami, Monday and Friday</h2><p>We board Monday from about 11:30 and sail away at 4:00 pm. The ship is back in Miami Friday at 6:00 am.</p></div>
-    ${photos("miami")}
-    ${mapLinks("PortMiami, Miami, FL")}</section>
+// Map pins. Coordinates from OpenStreetMap.
+const SHIP_NASSAU = [25.07979, -77.34244];
+const NASSAU_PINS = {
+  "Junkanoo Beach": [25.07916, -77.34869], "Straw Market": [25.07859, -77.34336], "Parliament Square": [25.07784, -77.34047],
+  "The harbor front": [25.07905, -77.3416], "Queen's Staircase": [25.07319, -77.33762], "Government House": [25.07563, -77.34487],
+  "Downtown churches": [25.07722, -77.34419], "Arawak Cay Fish Fry": [25.0812, -77.3605], "Pompey Museum": [25.07843, -77.34429],
+  "Fort Charlotte": [25.07702, -77.35813], "Royal Beach Club Paradise Island": [25.08512, -77.34296], "Atlantis Aquaventure": [25.08504, -77.32258],
+  "Blue Lagoon Island": [25.09894, -77.26952], "Bahamas Museum of Junkanoo": [25.07899, -77.34048]
+};
+// Pin numbers follow the card order (free first, then excursions); places without a fixed spot get no pin.
+const nassauNums = () => { let n = 0; const m = {}; [...NASSAU_FREE, ...NASSAU_PAID].forEach(o => { if (NASSAU_PINS[o[1]]) m[o[1]] = ++n; }); return m; };
+const freeTitles = () => new Set(NASSAU_FREE.map(o => o[1]));
+
+const pinIcon = (label, color) => L.divIcon({ className: "pin", html: `<span style="background:${color}">${label}</span>`, iconSize: [28, 28], iconAnchor: [14, 14] });
+function drawMap(id, pins, ship, fit) {
+  const el = $(id); if (!el || !window.L) { if (el) el.style.display = "none"; return; }
+  const map = L.map(el, { scrollWheelZoom: false });
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
+  L.marker(ship, { icon: pinIcon("🚢", "var(--sea)") }).addTo(map).bindPopup("<b>Our ship</b>");
+  pins.forEach(([ll, label, title, color, note]) => L.marker(ll, { icon: pinIcon(label, color) }).addTo(map).bindPopup(`<b>${esc(title)}</b>${note ? `<br>${esc(note)}` : ""}`));
+  map.fitBounds(L.latLngBounds([ship, ...fit]), { padding: [24, 24] });
+}
+
+const optCardN = (o, num) => optCard(o).replace('<div class="optbody"><h3>', `<div class="optbody"><h3>${num ? `<span class="pinnum ${freeTitles().has(o[1]) ? "free" : "paid"}">${num}</span>` : ""}`);
+VIEWS.nassau = () => { const nums = nassauNums(); return `
   <section><div class="head"><h2>🐬 Nassau, Tuesday</h2><p>In port 8:00 am to 5:00 pm. Excursions are optional and cost extra. Prices are approximate; plan to be back at the pier by 4:00 pm.</p></div>
+    <div class="card mapcard"><div id="nassauMap" class="map"></div>
+      <div class="maplegend"><span><i class="free"></i>Free (or almost free)</span><span><i class="paid"></i>Excursions</span><span>🚢 Our ship. Tap a pin for its name; zoom out to see Blue Lagoon Island.</span></div></div>
     <h3 class="opthead">Free (or almost free), walking from the ship</h3>
-    <div class="opts">${NASSAU_FREE.map(optCard).join("")}</div>
+    <div class="opts">${NASSAU_FREE.map(o => optCardN(o, nums[o[1]])).join("")}</div>
     <h3 class="opthead">Excursions</h3>
-    <div class="opts">${NASSAU_PAID.map(optCard).join("")}</div></section>
+    <div class="opts">${NASSAU_PAID.map(o => optCardN(o, nums[o[1]])).join("")}</div></section>`; };
+AFTER.nassau = () => {
+  fillPrivatePhotos(document);
+  const nums = nassauNums(), free = freeTitles();
+  const pins = Object.entries(NASSAU_PINS).filter(([t]) => nums[t]).map(([t, ll]) => [ll, nums[t], t, free.has(t) ? "var(--teal)" : "var(--coral)"]);
+  drawMap("nassauMap", pins, SHIP_NASSAU, pins.filter(p => p[2] !== "Blue Lagoon Island").map(p => p[0]));
+};
+
+const COCOCAY_PINS = [
+  [[25.8163, -77.9396], "South Beach", "Our family gathering spot: swimming, basketball, volleyball, cornhole, and a free Snack Shack.", "free"],
+  [[25.81735, -77.93558], "Oasis Lagoon", "The big free freshwater pool.", "free"],
+  [[25.8186, -77.9355], "Harbor Beach", "Free beach next to the lagoon.", "free"],
+  [[25.81827, -77.93621], "Skipper's Grill", "Free buffet.", "free"],
+  [[25.81835, -77.93467], "Chill Grill", "Free buffet.", "free"],
+  [[25.81861, -77.93677], "Splashaway Bay", "Free splash area for little kids.", "free"],
+  [[25.81909, -77.93719], "Thrill Waterpark", "Costs extra (about $100).", "paid"],
+  [[25.81904, -77.93658], "Captain Jack's", "Bar and grill; costs extra.", "paid"]
+];
+VIEWS.cococay = () => `
   <section><div class="head"><h2>🏖️ Perfect Day at CocoCay, Thursday</h2><p>In port 7:00 am to 5:00 pm.</p></div>
     ${photos("cococay")}
-    <div class="card infocard"><ul>${D.cococayInfo.map(i => `<li>${i}</li>`).join("")}</ul></div></section>`;
-AFTER.ports = () => fillPrivatePhotos(document);
+    <div class="card infocard"><ul>${D.cococayInfo.map(i => `<li>${i}</li>`).join("")}</ul></div></section>
+  <section><div class="head"><h2>Map of the island</h2><p>Tap a pin for details.</p></div>
+    <div class="card mapcard"><div id="cococayMap" class="map"></div>
+      <div class="maplegend"><span><i class="free"></i>Free</span><span><i class="paid"></i>Costs extra</span><span>🚢 Where the ship docks</span></div></div>
+    <ol class="pinlist">${COCOCAY_PINS.map(([, t, note, k], i) => `<li><span class="pinnum ${k}">${i + 1}</span><b>${esc(t)}</b> ${esc(note)}</li>`).join("")}</ol></section>`;
+AFTER.cococay = () => drawMap("cococayMap", COCOCAY_PINS.map(([ll, t, note, k], i) => [ll, i + 1, t, k === "free" ? "var(--teal)" : "var(--coral)", note]), [25.82222, -77.93650], COCOCAY_PINS.map(p => p[0]));
 
 /* ---------- Packing ---------- */
 const PACK_KEY = "south-cruise-packed";
