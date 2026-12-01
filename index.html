@@ -227,6 +227,8 @@
   .jersey .nm { font-family: var(--display); font-weight: 800; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--sea); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .jersey .no { font-family: var(--display); font-weight: 800; font-size: clamp(2.2rem, 7vw, 3rem); line-height: 1; color: var(--sea); margin-top: .1rem; }
   .jersey .fm { font-size: .78rem; color: var(--muted); margin-top: .35rem; }
+  .jersey.boy .body { fill: #E3F0FB; }
+  .jersey.girl .body { fill: #FCE6EF; }
   .jersey.hit .body { fill: #FFE7A8; }
   .famhead { font-family: var(--display); color: var(--sea); font-size: 1.2rem; margin: 1.4rem 0 .6rem; }
   .famhead:first-child { margin-top: 0; }
@@ -805,7 +807,8 @@ VIEWS.numbers = () => `<section><div class="head"><h2>Family numbers</h2>
     <div id="numList"></div></section>`;
 function drawNumbers() {
   const q = numQ.trim().toLowerCase();
-  const card = ([n, name, fam]) => `<div class="jersey ${q && (name.toLowerCase().includes(q) || String(n) === q) ? "hit" : ""}">
+  // Optional 4th value from the Directory's "Boy or girl" column: "B" or "G" tints the shirt light blue or pink.
+  const card = ([n, name, fam, bg]) => `<div class="jersey ${{ B: "boy", G: "girl" }[String(bg || "").trim().toUpperCase()[0]] || ""} ${q && (name.toLowerCase().includes(q) || String(n) === q) ? "hit" : ""}">
     <div class="shirt">${SHIRT_SVG}<div class="txt"><div class="nm" style="${name.length > 7 ? "font-size:.64rem;letter-spacing:.03em" : ""}">${esc(name)}</div><div class="no">${n}</div></div></div>
     <div class="fm">${esc(fam)}</div></div>`;
   const list = D.familyNumbers.filter(([n, name, fam]) => !q || name.toLowerCase().includes(q) || fam.toLowerCase().includes(q) || String(n) === q);
