@@ -822,36 +822,36 @@ const SHIP_GENERAL = [
   ["ship-miami.jpg", "Wonder of the Seas docked in Miami", "Z thomas", "CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/", "https://commons.wikimedia.org/wiki/File:Wonder_of_the_Seas_in_Miami_20251201.jpg"]
 ];
 const SHIP_PHOTOS = {
-  "Ultimate Abyss": [rc("abyss", "Inside the Ultimate Abyss"), sp("abyss-entrance.jpg", "The anglerfish entrance at the top, on our ship", "52624269280")],
-  "The Perfect Storm waterslides": [rc("perfect-storm", "Racing on the Perfect Storm slides"), rc("perfect-storm-2", "The Supercell funnel")],
-  "Zip Line": [rc("zipline", "Zip-lining over the Boardwalk")],
-  "FlowRider": [rc("flowrider", "Surfing the FlowRider")],
-  "Rock climbing wall": [rc("rockwall", "Ringing the bell at the top")],
-  "Mini golf": [rc("minigolf", "Wonder Dunes mini golf")],
+  "Ultimate Abyss": [sp("abyss-slide.jpg", "The two slides twist down 10 decks to the Boardwalk", "52624267200"), sp("abyss-entrance.jpg", "The anglerfish entrance at the top", "52624269280")],
+  "The Perfect Storm waterslides": [sp("pool-deck-slides.jpg", "The slides rise over the pool deck", "52609894476"), rc("perfect-storm", "Racing on the Perfect Storm slides")],
+  "Zip Line": [sp("boardwalk-above.jpg", "The drop to the Boardwalk, which the zip line crosses", "52624140821"), rc("zipline", "Zip-lining over the Boardwalk")],
+  "FlowRider": [sp("flowrider.jpg", "The FlowRider, with seats for watching", "52760562928"), rc("flowrider", "Surfing the FlowRider")],
+  "Rock climbing wall": [sp("climbing-walls.jpg", "The two climbing walls rise above the AquaTheater", "52668059333"), rc("rockwall", "Ringing the bell at the top")],
+  "Mini golf": [sp("mini-golf-2.jpg", "The mini golf course on the top deck", "52657634728"), rc("minigolf", "The octopus hole at Wonder Dunes")],
   "Ice skating": [rc("iceskating", "Open skate on the ice rink", "Harmony")],
   "Sports court": [rc("sports-court", "Basketball on the sports court")],
   "Pickleball": [rc("pickleball", "Pickleball on the sports court", "Harmony")],
-  "inTENse (AquaTheater)": [rc("intense", "High divers over the AquaTheater pool")],
+  "inTENse (AquaTheater)": [sp("aquatheater.jpg", "The AquaTheater seating, at the back of the Boardwalk", "52758748416"), rc("intense", "High divers over the AquaTheater pool")],
   "365: The Seasons on Ice": [rc("365", "365: The Seasons on Ice"), rc("ice-show", "A skater in one of the ice shows")],
   "Voices": [rc("voices", "Voices")],
-  "The Effectors II: Crash 'n' Burn": [rc("effectors", "The Effectors II: Crash & Burn"), sp("effectors-stage.jpg", "The Effectors II on stage on our ship", "52758172447")],
+  "The Effectors II: Crash 'n' Burn": [sp("effectors-theater.jpg", "The theater before the show", "52618447841"), sp("effectors-stage.jpg", "The Effectors II on stage", "52758172447")],
   "Music Hall": [rc("music-hall", "A band on stage at Music Hall")],
   "Spotlight Karaoke": [rc("karaoke", "Singing at Spotlight Karaoke", "Oasis")],
   "Shush! silent disco": [rc("silent-disco", "A silent disco")],
   "Comedy Live": [rc("comedy", "The comedy club", "Harmony")],
   "Adventure Ocean": [rc("adventure-ocean", "Crafts at Adventure Ocean", "Oasis")],
   "Wonder Playscape": [rc("playscape", "Wonder Playscape")],
-  "Splashaway Bay": [rc("splashaway", "Splashaway Bay")],
+  "Splashaway Bay": [sp("splash-area.jpg", "The splash area on the pool deck", "52657842046"), rc("splashaway", "Splashaway Bay slides")],
   "Teen lounge": [rc("teens", "Teens hanging out at Social100")],
   "Carousel": [rc("carousel", "The Boardwalk carousel", "Symphony")],
-  "Five pools": [rc("pool", "In the pool"), sp("pool-deck.jpg", "The main pool deck on our ship", "52620325516")],
+  "Five pools": [sp("pool-deck.jpg", "The main pool deck", "52620325516"), rc("pool", "In the pool")],
   "Solarium": [rc("solarium", "A Solarium whirlpool at sunset")],
   "Card room": [rc("card-room", "A card room", "Voyager")],
   "Art gallery": [rc("art", "Paintings in the art gallery")],
   "Main dining room": [rc("dining", "Dinner in the main dining room", "Symphony")],
   "Buffet": [rc("windjammer", "The Windjammer buffet")],
-  "Café Promenade": [rc("cafe-promenade", "Café Promenade", "Harmony"), sp("cafe-promenade.jpg", "Café Promenade on our ship", "52657357264")],
-  "Dog House and El Loco Fresh": [rc("el-loco", "Tacos at El Loco Fresh", "Symphony"), sp("el-loco-fresh.jpg", "El Loco Fresh on our ship", "52657589945")]
+  "Café Promenade": [sp("royal-promenade.jpg", "The Royal Promenade, where Café Promenade is", "52623618052"), sp("cafe-promenade.jpg", "Café Promenade", "52657357264")],
+  "Dog House and El Loco Fresh": [sp("el-loco-fresh.jpg", "El Loco Fresh on our ship", "52657589945"), rc("el-loco", "Tacos at El Loco Fresh", "Symphony")]
 };
 function showShipPop(a) {
   if (!a) return;
@@ -865,7 +865,7 @@ function showShipPop(a) {
     <div class="pophead"><h3>${a.icon} ${esc(a.n)}</h3><p>${esc(a.d)}</p></div>
     <div class="photos ${pics.length === 1 ? "one" : ""}">${pics.map(([f, cap, who, lic, licUrl, page]) =>
       `<figure><img ${f.startsWith("enc:") ? `data-enc="${f.slice(4)}"` : `src="img/ship/${f}"`} alt="${esc(cap)}"><figcaption>${esc(cap)}<small>Photo: <a href="${page}" target="_blank" rel="noopener">${esc(who)}</a>${lic ? `, <a href="${licUrl}" target="_blank" rel="noopener">${lic}</a>` : ""}</small></figcaption></figure>`).join("")}</div>
-    <div class="popnote">${SHIP_PHOTOS[a.n] ? "Our ship is Wonder of the Seas." : "Here's our ship, Wonder of the Seas."}</div>`;
+    <div class="popnote">${SHIP_PHOTOS[a.n] ? "Photos from guests on Wonder of the Seas, our ship, and from Royal Caribbean." : "Here's our ship, Wonder of the Seas."}</div>`;
   dlg.querySelector(".close").onclick = () => dlg.close();
   fillPrivatePhotos(dlg);
   dlg.showModal();
