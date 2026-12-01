@@ -720,7 +720,6 @@ const travelBody = () => travelTab === "families"
   : boardHtml(travelTab);
 VIEWS.travel = () => {
   const Hh = D.hotel, missing = famsMissing();
-  const sum = i => D.travel.reduce((a, f) => a + (f.rooms[i] || 0), 0);
   return `
   <section><div class="head"><h2>Flights and arrivals</h2><p>On travel day, tap <strong>Track flight</strong> to see live status.</p></div>
     ${missing.length ? `<div class="alert">📣 <div><strong>Still need travel plans from:</strong> ${missing.map(esc).join(", ")}.</div></div>` : ""}
@@ -729,8 +728,7 @@ VIEWS.travel = () => {
   <section><div class="head"><h2>The hotel</h2><p>Where we stay before (and for some, after) the cruise.</p></div>
     <div class="card hotel"><div class="big">🏨</div><div><h3>${esc(Hh.name)}</h3>
       <div class="addr">${esc(Hh.address)}</div>${mapLinks(Hh.address, [["Miami International Airport (MIA)", Hh.address, "✈️ Directions from the airport"], [Hh.address, "PortMiami, Miami, FL", "🚢 Directions to the cruise port"]])}
-      <span class="pill gold">${esc(Hh.status)}</span><ul>${Hh.perks.map(p => `<li>${esc(p)}</li>`).join("")}</ul>
-      <p class="totals">Rooms needed so far: <strong>${sum(0)}</strong> Saturday night, <strong>${sum(1)}</strong> Sunday night, and <strong>${sum(2)}</strong> Friday night after the cruise.</p></div></div></section>`;
+      <ul>${Hh.perks.filter(p => !/^Conference room/i.test(p)).map(p => `<li>${esc(p)}</li>`).join("")}</ul></div></div></section>`;
 };
 AFTER.travel = () => document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => {
   travelTab = b.dataset.tab;
