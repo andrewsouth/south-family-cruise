@@ -236,6 +236,18 @@
   .act h3 { color: var(--sea); font-size: 1.1rem; padding-right: 2.2rem; }
   .act p { margin: .35rem 0 .6rem; font-size: .93rem; }
   .act .cat { font-size: .78rem; color: var(--muted); font-weight: 500; }
+  .act { cursor: pointer; transition: transform .15s, box-shadow .15s; }
+  .act:hover { transform: translateY(-2px); box-shadow: 0 12px 32px rgba(28,43,54,.12); }
+  .act .peek { margin-top: .5rem; font-size: .78rem; color: var(--sea); opacity: .8; }
+  dialog.shippop { border: 0; border-radius: 22px; padding: 0; width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 32px); box-shadow: 0 24px 80px rgba(0,0,0,.35); }
+  dialog.shippop::backdrop { background: rgba(10,25,40,.55); }
+  .shippop .pophead { padding: 1.1rem 3.2rem .4rem 1.3rem; }
+  .shippop .pophead h3 { color: var(--sea); font-size: 1.3rem; }
+  .shippop .pophead p { margin: .3rem 0 0; }
+  .shippop .photos { padding: .6rem 1.3rem 0; margin: 0; }
+  .shippop .photos.one { grid-template-columns: 1fr; }
+  .shippop .popnote { padding: .7rem 1.3rem 1.2rem; font-size: .8rem; opacity: .75; }
+  .shippop .close { position: absolute; top: .7rem; right: .8rem; border: 0; background: rgba(0,0,0,.06); width: 2.2rem; height: 2.2rem; border-radius: 50%; font-size: 1.1rem; cursor: pointer; }
   .star { position: absolute; top: .8rem; right: .8rem; border: 0; background: none; font-size: 1.3rem; line-height: 1; padding: .2rem; filter: grayscale(1) opacity(.45); transition: transform .15s; }
   .star.on { filter: none; }
   .star:hover { transform: scale(1.2); }
@@ -763,14 +775,60 @@ function drawActs() {
   const f = local.json(FAV_KEY) || [], q = actQ.trim().toLowerCase();
   const items = D.onboard.flatMap(c => c.items.map(([n, d, tag]) => ({ n, d, tag, cat: c.cat, icon: c.icon })))
     .filter(a => (actCat === "All" || a.cat === actCat || (actCat === "⭐ My list" && f.includes(a.n))) && (!q || (a.n + " " + a.d).toLowerCase().includes(q)));
-  $("actList").innerHTML = items.length ? `<div class="acts">${items.map(a => `<div class="card act">
+  $("actList").innerHTML = items.length ? `<div class="acts">${items.map(a => `<div class="card act" data-act="${esc(a.n)}" role="button" tabindex="0">
       <button class="star ${f.includes(a.n) ? "on" : ""}" data-n="${esc(a.n)}" aria-label="Add ${esc(a.n)} to my list">⭐</button>
-      <h3>${a.icon} ${esc(a.n)}</h3><p>${esc(a.d)}</p><div class="tagrow"><span class="pill ${a.tag === "Adults only" ? "gold" : ""}">${esc(a.tag)}</span><span class="cat">${esc(a.cat)}</span></div></div>`).join("")}</div>`
+      <h3>${a.icon} ${esc(a.n)}</h3><p>${esc(a.d)}</p><div class="tagrow"><span class="pill ${a.tag === "Adults only" ? "gold" : ""}">${esc(a.tag)}</span><span class="cat">${esc(a.cat)}</span></div>
+      <div class="peek">📷 ${SHIP_PHOTOS[a.n] ? "Tap for photos" : "Tap for a look at the ship"}</div></div>`).join("")}</div>`
     : `<div class="card empty">${actCat === "⭐ My list" ? "Nothing starred yet. Tap ⭐ on anything you want to do." : "Nothing matches that search."}</div>`;
+  document.querySelectorAll("[data-act]").forEach(c => {
+    const open = () => showShipPop(items.find(a => a.n === c.dataset.act));
+    c.onclick = e => { if (!e.target.closest(".star")) open(); };
+    c.onkeydown = e => { if ((e.key === "Enter" || e.key === " ") && e.target === c) { e.preventDefault(); open(); } };
+  });
   document.querySelectorAll(".star").forEach(b => b.onclick = () => {
     const cur = local.json(FAV_KEY) || [], n = b.dataset.n;
     local.set(FAV_KEY, JSON.stringify(cur.includes(n) ? cur.filter(x => x !== n) : [...cur, n])); drawActs();
   });
+}
+// Photos of Wonder of the Seas itself, stored web-sized in img/ship.
+// Each: [file, caption, author, license, license URL, source page]
+const SHLAB = ["Joe Shlabotnik", "CC BY-NC-SA 2.0", "https://creativecommons.org/licenses/by-nc-sa/2.0/"];
+const FLICKR = "https://www.flickr.com/photos/40646519@N00/";
+const SHIP_GENERAL = [
+  ["ship-miami.jpg", "Wonder of the Seas docked in Miami", "Z thomas", "CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/", "https://commons.wikimedia.org/wiki/File:Wonder_of_the_Seas_in_Miami_20251201.jpg"],
+  ["ship-at-sea.jpg", "Wonder of the Seas under way", "Master0Garfield", "CC0", "https://creativecommons.org/publicdomain/zero/1.0/", "https://commons.wikimedia.org/wiki/File:Wonder_of_the_Seas_Jan_30_2025.jpg"]
+];
+const sp = (f, cap, id) => [f, cap, ...SHLAB, FLICKR + id];
+const SHIP_PHOTOS = {
+  "Ultimate Abyss": [sp("abyss-entrance.jpg", "The anglerfish entrance at the top of the Ultimate Abyss", "52624269280"), sp("abyss-slide.jpg", "The slides twist down 10 decks to the Boardwalk", "52624267200")],
+  "The Perfect Storm waterslides": [sp("pool-deck-slides.jpg", "The pool deck, with the waterslides behind", "52609894476")],
+  "Zip Line": [sp("boardwalk-above.jpg", "Looking down on the Boardwalk, which the zip line crosses", "52624140821")],
+  "FlowRider": [sp("flowrider.jpg", "The FlowRider at the back of the ship", "52760562928"), sp("flowrider-2.jpg", "Bodyboarding the FlowRider", "52657846766")],
+  "Rock climbing wall": [sp("climbing-walls.jpg", "The climbing walls rise on both sides of the AquaTheater", "52668059333")],
+  "Mini golf": [sp("mini-golf.jpg", "The ocean-themed mini golf course", "52657424834"), sp("mini-golf-2.jpg", "Mini golf on the top deck", "52657634728")],
+  "inTENse (AquaTheater)": [sp("aquatheater.jpg", "The AquaTheater, at the back of the Boardwalk", "52758748416"), sp("aquatheater-tightrope.jpg", "A slackliner high above the AquaTheater at night", "52623615027")],
+  "The Effectors II: Crash 'n' Burn": [sp("effectors-stage.jpg", "The Effectors II on stage", "52758172447"), sp("effectors-sign.jpg", "The Effectors II", "52695836818")],
+  "Wonder Playscape": [sp("playscape.jpg", "The Wonder Playscape", "52656655447")],
+  "Splashaway Bay": [sp("splash-area.jpg", "The kids' splash area on the pool deck", "52657842046")],
+  "Five pools": [sp("pool-deck.jpg", "The main pool deck", "52620325516"), sp("pool-deck-2.jpg", "Loungers by the pool", "52610384543")],
+  "Café Promenade": [sp("cafe-promenade.jpg", "Café Promenade on the Royal Promenade", "52657357264"), sp("royal-promenade.jpg", "The Royal Promenade", "52623618052")],
+  "Dog House and El Loco Fresh": [sp("el-loco-fresh.jpg", "El Loco Fresh", "52657589945")]
+};
+function showShipPop(a) {
+  if (!a) return;
+  let dlg = document.querySelector("dialog.shippop");
+  if (!dlg) {
+    dlg = document.createElement("dialog"); dlg.className = "shippop"; document.body.appendChild(dlg);
+    dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
+  }
+  const pics = SHIP_PHOTOS[a.n] || SHIP_GENERAL;
+  dlg.innerHTML = `<button class="close" aria-label="Close">✕</button>
+    <div class="pophead"><h3>${a.icon} ${esc(a.n)}</h3><p>${esc(a.d)}</p></div>
+    <div class="photos ${pics.length === 1 ? "one" : ""}">${pics.map(([f, cap, who, lic, licUrl, page]) =>
+      `<figure><img src="img/ship/${f}" alt="${esc(cap)}"><figcaption>${esc(cap)}<small>Photo: <a href="${page}" target="_blank" rel="noopener">${esc(who)}</a>, <a href="${licUrl}" target="_blank" rel="noopener">${lic}</a></small></figcaption></figure>`).join("")}</div>
+    <div class="popnote">${SHIP_PHOTOS[a.n] ? "Photos taken on Wonder of the Seas, our ship." : "We don't have a photo of this spot yet, so here's our ship, Wonder of the Seas."}</div>`;
+  dlg.querySelector(".close").onclick = () => dlg.close();
+  dlg.showModal();
 }
 AFTER.onboard = () => {
   drawActs();
