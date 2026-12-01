@@ -272,6 +272,17 @@
   .plan span { text-align: right; }
   .plan .tbd { color: var(--coral); font-weight: 500; }
   .tags { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; align-items: center; }
+  .opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; }
+  .opt { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+  .opt figure { margin: 0; aspect-ratio: 3 / 2; background: #DCEFF5; }
+  .opt figure img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .optbody { padding: .9rem 1.1rem 1rem; display: flex; flex-direction: column; gap: .35rem; flex: 1; }
+  .optbody h3 { color: var(--sea); font-size: 1.1rem; }
+  .optbody p { margin: 0 0 .2rem; }
+  .optrow { font-size: .9rem; }
+  .optrow b { color: var(--sea); }
+  .opt .credit { margin-top: auto; padding-top: .3rem; font-size: .7rem; opacity: .6; }
+  .opt .credit a { color: inherit; }
   .infocard { padding: 1.3rem; }
   .infocard h3 { color: var(--sea); font-size: 1.3rem; margin-bottom: .5rem; }
   .infocard ul { margin: 0; padding-left: 1.2rem; }
@@ -671,7 +682,7 @@ function showDetail(id, ev) {
 }
 
 /* ---------- Travel ---------- */
-let travelTab = "families";
+let travelTab = "arr";
 const trackUrl = flight => `https://www.flightaware.com/live/flight/${encodeURIComponent(flight.replace(/\s+/g, "").toUpperCase())}`;
 function legHtml(kind, l) {
   const ic = kind === "Arrive" ? "🛬" : "🛫";
@@ -708,13 +719,12 @@ const travelBody = () => travelTab === "families"
       ${legHtml("Arrive", f.arrive)}${legHtml("Depart", f.depart)}</div>`).join("")}</div>`
   : boardHtml(travelTab);
 VIEWS.travel = () => {
-  const Hh = D.hotel, missing = famsMissing(), need = flightsNeeded();
+  const Hh = D.hotel, missing = famsMissing();
   const sum = i => D.travel.reduce((a, f) => a + (f.rooms[i] || 0), 0);
   return `
   <section><div class="head"><h2>Flights and arrivals</h2><p>On travel day, tap <strong>Track flight</strong> to see live status.</p></div>
     ${missing.length ? `<div class="alert">📣 <div><strong>Still need travel plans from:</strong> ${missing.map(esc).join(", ")}.</div></div>` : ""}
-    ${need ? `<div class="alert info">✈️ <div><strong>Still need flight numbers from ${need} ${need === 1 ? "family" : "families"}.</strong> Add them to the planning sheet so everyone can track them.</div></div>` : ""}
-    <div class="controls">${[["families", "By family"], ["arr", "Arrivals board"], ["dep", "Departures board"]].map(([k, n]) => `<button class="chip ${travelTab === k ? "on" : ""}" data-tab="${k}">${n}</button>`).join("")}</div>
+    <div class="controls">${[["arr", "Arrivals board"], ["dep", "Departures board"], ["families", "By family"]].map(([k, n]) => `<button class="chip ${travelTab === k ? "on" : ""}" data-tab="${k}">${n}</button>`).join("")}</div>
     <div id="travelBody">${travelBody()}</div></section>
   <section><div class="head"><h2>The hotel</h2><p>Where we stay before (and for some, after) the cruise.</p></div>
     <div class="card hotel"><div class="big">🏨</div><div><h3>${esc(Hh.name)}</h3>
@@ -908,23 +918,49 @@ const PORT_PHOTOS = {
 const photos = key => `<div class="photos">${PORT_PHOTOS[key].map(([f, cap, who, lic, licUrl, page]) =>
   `<figure><img src="img/ports/${f}" alt="${esc(cap)}" loading="lazy"><figcaption>${esc(cap)}<small>Photo: <a href="${page}" target="_blank" rel="noopener">${esc(who)}</a>, <a href="${licUrl}" target="_blank" rel="noopener">${lic}</a></small></figcaption></figure>`).join("")}</div>`;
 
-VIEWS.ports = () => {
-  const decided = D.nassau.filter(n => n[1]).length;
-  return `
+
+// Things to do in Nassau: [photo, title, what it is, book through, cost, credit].
+// Photo is a file in img/ports/, "enc:<file>" for an encrypted one, or "ship:<file>" for img/ship/.
+// Credit: [author, license, license URL, source page], or a plain source name for encrypted photos.
+// Prices seen Nov 2026 (operator sites, press, and cruise-line listings); check before booking.
+const BY4 = ["CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"];
+const NASSAU_OPTIONS = [
+  ["enc:nassau-beach-club.jpg", "Royal Beach Club Paradise Island", "Royal Caribbean's own beach club, a short ferry ride from the pier. Food, drinks, and towels included.",
+    "Royal Caribbean (app or Cruise Planner); book early", "About $130 adults, $110 kids 4 to 12, under 4 free", ["Royal Caribbean"]],
+  ["nassau-atlantis.jpg", "Atlantis Aquaventure", "The big water park at Atlantis, a short ferry ride across the harbor. Open 10:00 am to 5:00 pm.",
+    "Atlantis directly, or Royal Caribbean", "About $195 adults, $95 kids 4 to 12 (about $230 and $140 through the cruise line)", ["Larry D. Moore", ...BY4, COMMONS + "Atlantis_Paradise_Island_Bahamas_2024.jpg"]],
+  ["nassau-blue-lagoon.jpg", "Blue Lagoon Island", "A beach day with lunch and an inflatable water park, about 25 minutes by boat. Dolphin and sea lion encounters cost extra.",
+    "Blue Lagoon (dolphinencounters.com), or Royal Caribbean", "About $120 adults, $85 kids 4 to 12", ["SallySwims", "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0/", COMMONS + "BlueLagoonIsland.jpg"]],
+  ["enc:nassau-pearl-island.jpg", "Pearl Island", "A small island with a beach, lunch, and snorkeling (ages 8 and up), about 25 minutes by boat.",
+    "Pearl Island directly, or Royal Caribbean", "About $85 adults, $45 kids 4 to 12; with snorkeling about $100 and $60", ["Royal Caribbean"]],
+  ["enc:nassau-catamaran.jpg", "Catamaran sail and snorkel", "About 3 hours of sailing, with a stop to snorkel a reef. Leaves from the harbor by the pier.",
+    "Royal Caribbean, or a local operator like Seahorse", "About $80 to $120 adults, $65 to $75 kids", ["Royal Caribbean"]],
+  ["nassau-pigs.jpg", "Swimming pigs", "A boat ride to Rose Island to swim with the pigs, 20 to 30 minutes each way. Make sure the tour actually includes the pigs.",
+    "Royal Caribbean, or a local water taxi", "About $105 adults, $95 kids through Royal Caribbean; $70 to $135 elsewhere", ["cdorobek", "CC BY 2.0", "https://creativecommons.org/licenses/by/2.0/", COMMONS + "Vorobek_Bahamas_-_swimming_pigs.jpg"]],
+  ["enc:nassau-junkanoo.jpg", "Junkanoo Beach", "A free public beach, about a 13-minute walk from the ship. Busy, with no lifeguards.",
+    "Nothing to book", "Free; a chair and umbrella run about $20 to $40", ["Nassau Cruise Port"]],
+  ["nassau-straw-market.jpg", "Downtown on foot", "The Straw Market and Parliament Square are a 5-minute walk. The Queen's Staircase and Fort Fincastle are about 15 minutes, uphill.",
+    "Nothing to book", "Free, or a few dollars for the fort", ["Samuel Felinton Photography", ...BY4, COMMONS + "Front_entrance_of_Straw_Market_in_Nassau_2026.jpg"]],
+  ["nassau-bay-street.jpg", "Food tour", "Tru Bahamian's \"Bites of Nassau\": about 3 hours of tastings around downtown (enough for lunch). Small groups that fill up.",
+    "Tru Bahamian Food Tours directly", "About $69 adults, $49 kids 12 and under", ["Bluerasberry", ...BY4, COMMONS + "Downtown_Nassau_-_2025_-_Bay_Street_(1).jpg"]],
+  ["ship:pool-deck.jpg", "Stay on the ship", "The pools and slides are much quieter while most people are ashore.",
+    "Nothing to book", "Included", ["Joe Shlabotnik", "CC BY-NC-SA 2.0", "https://creativecommons.org/licenses/by-nc-sa/2.0/", FLICKR + "52620325516"]]
+];
+const optCard = ([f, title, what, book, cost, [who, lic, licUrl, page]]) => `<div class="card opt">
+  <figure>${f.startsWith("enc:") ? `<img data-enc="${f.slice(4)}" alt="${esc(title)}">` : `<img src="img/${f.startsWith("ship:") ? "ship/" + f.slice(5) : "ports/" + f}" alt="${esc(title)}" loading="lazy">`}</figure>
+  <div class="optbody"><h3>${esc(title)}</h3><p>${esc(what)}</p>
+    <div class="optrow"><b>Book:</b> ${esc(book)}</div><div class="optrow"><b>Cost:</b> ${esc(cost)}</div>
+    <small class="credit">Photo: ${page ? `<a href="${page}" target="_blank" rel="noopener">${esc(who)}</a>, <a href="${licUrl}" target="_blank" rel="noopener">${lic}</a>` : esc(who)}</small></div></div>`;
+VIEWS.ports = () => `
   <section><div class="head"><h2>🚢 Miami, Monday and Friday</h2><p>We board Monday from about 11:30 and sail away at 4:00 pm. The ship is back in Miami Friday at 6:00 am.</p></div>
     ${photos("miami")}
     ${mapLinks("PortMiami, Miami, FL")}</section>
-  <section><div class="head"><h2>🐬 Nassau, Tuesday</h2><p>In port 8:00 am to 5:00 pm. ${decided} of ${D.nassau.length} families have a plan so far.</p></div>
-    ${photos("nassau")}
-    <div class="two">
-      <div class="card plans">${D.nassau.map(([f, p]) => `<div class="plan"><b>${esc(f)}</b>${p ? `<span>${esc(p)}</span>` : `<span class="tbd">Not decided yet</span>`}</div>`).join("")}</div>
-      <div class="card infocard"><h3>What to do</h3><p style="margin:0">${D.nassauInfo}</p>
-        <div class="tags"><strong>No-excursion ideas:</strong>${D.nassauIdeas.map(i => `<span class="pill">${esc(i)}</span>`).join("")}</div></div>
-    </div></section>
+  <section><div class="head"><h2>🐬 Nassau, Tuesday</h2><p>In port 8:00 am to 5:00 pm. Excursions are optional and cost extra. Prices are approximate; plan to be back at the pier by 4:00 pm.</p></div>
+    <div class="opts">${NASSAU_OPTIONS.map(optCard).join("")}</div></section>
   <section><div class="head"><h2>🏖️ Perfect Day at CocoCay, Thursday</h2><p>In port 7:00 am to 5:00 pm.</p></div>
     ${photos("cococay")}
     <div class="card infocard"><ul>${D.cococayInfo.map(i => `<li>${i}</li>`).join("")}</ul></div></section>`;
-};
+AFTER.ports = () => fillPrivatePhotos(document);
 
 /* ---------- Packing ---------- */
 const PACK_KEY = "south-cruise-packed";
