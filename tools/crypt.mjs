@@ -1,6 +1,7 @@
 // Encrypts private/data.js into data.enc.json (safe to commit), or restores it.
 //   CRUISE_PASSWORD=... node tools/crypt.mjs encrypt
 //   CRUISE_PASSWORD=... node tools/crypt.mjs decrypt
+//   node tools/crypt.mjs photos      (encrypts new photos only; needs private/photo-key.txt, no password)
 // Uses PBKDF2-SHA256 + AES-256-GCM, matching the WebCrypto code in index.html.
 //
 // Private photos: put plain .jpg files in private/photos/. On encrypt, each one is encrypted
@@ -21,7 +22,7 @@ const PHOTO_KEY = new URL("../private/photo-key.txt", import.meta.url);
 const mode = process.argv[2];
 // Passwords are case-insensitive: always normalized to trimmed lowercase.
 const password = process.env.CRUISE_PASSWORD?.trim().toLowerCase();
-if (!password || !["encrypt", "decrypt"].includes(mode)) {
+if (mode !== "photos" && (!password || !["encrypt", "decrypt"].includes(mode))) {
   console.error("Usage: CRUISE_PASSWORD=... node tools/crypt.mjs encrypt|decrypt");
   process.exit(1);
 }
@@ -37,17 +38,8 @@ async function key(salt) {
 
 const photoKey = raw => crypto.subtle.importKey("raw", unb64(raw), "AES-GCM", false, ["encrypt", "decrypt"]);
 
-if (mode === "encrypt") {
-  const src = readFileSync(SRC, "utf8");
-  const sandbox = { window: {} };
-  vm.runInNewContext(src, sandbox);
-  if (!existsSync(PHOTO_KEY) && existsSync(PHOTO_OUT) && readdirSync(PHOTO_OUT).some(f => f.endsWith(".bin"))) {
-    console.error("private/photo-key.txt is missing but encrypted photos exist. Run decrypt first to restore it.");
-    process.exit(1);
-  }
-  if (!existsSync(PHOTO_KEY)) writeFileSync(PHOTO_KEY, b64(crypto.getRandomValues(new Uint8Array(32))) + "\n");
-  const pk = readFileSync(PHOTO_KEY, "utf8").trim();
-  // Encrypt new or changed photos only, so unchanged ones don't show up as git changes.
+// Encrypt new or changed photos only, so unchanged ones don't show up as git changes.
+async function encryptPhotos(pk) {
   let nPhotos = 0;
   if (existsSync(PHOTO_SRC)) {
     mkdirSync(PHOTO_OUT, { recursive: true });
@@ -61,6 +53,26 @@ if (mode === "encrypt") {
       nPhotos++;
     }
   }
+  return nPhotos;
+}
+
+if (mode === "photos") {
+  if (!existsSync(PHOTO_KEY)) { console.error("No private/photo-key.txt yet. Run encrypt (or decrypt) with the password first."); process.exit(1); }
+  console.log(`Encrypted ${await encryptPhotos(readFileSync(PHOTO_KEY, "utf8").trim())} new photos into img/enc/`);
+  process.exit(0);
+}
+
+if (mode === "encrypt") {
+  const src = readFileSync(SRC, "utf8");
+  const sandbox = { window: {} };
+  vm.runInNewContext(src, sandbox);
+  if (!existsSync(PHOTO_KEY) && existsSync(PHOTO_OUT) && readdirSync(PHOTO_OUT).some(f => f.endsWith(".bin"))) {
+    console.error("private/photo-key.txt is missing but encrypted photos exist. Run decrypt first to restore it.");
+    process.exit(1);
+  }
+  if (!existsSync(PHOTO_KEY)) writeFileSync(PHOTO_KEY, b64(crypto.getRandomValues(new Uint8Array(32))) + "\n");
+  const pk = readFileSync(PHOTO_KEY, "utf8").trim();
+  const nPhotos = await encryptPhotos(pk);
   const plain = JSON.stringify({ source: src, data: sandbox.window.CRUISE, photoKey: pk });
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));

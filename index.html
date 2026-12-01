@@ -127,7 +127,7 @@
   .g-grid { position: absolute; top: 0; bottom: 0; border-left: 1px solid #EFE6D6; pointer-events: none; }
   .g-night { position: absolute; top: 0; bottom: 0; background: rgba(11,57,84,.04); pointer-events: none; }
   .g-break { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, #F6EFE3 0 6px, #fff 6px 12px); border-left: 1px solid var(--line); border-right: 1px solid var(--line); pointer-events: none; }
-  .bar { position: absolute; top: 5px; height: 24px; border-radius: 7px; border: 0; padding: 0 .5rem; font-size: .76rem; font-weight: 700; color: #fff; display: flex; align-items: center; overflow: hidden; white-space: nowrap; min-width: 6px; transition: filter .15s, transform .15s; }
+  .bar { position: absolute; top: 5px; height: 24px; border-radius: 7px; border: 0; padding: 0 4px; font-size: .76rem; font-weight: 700; color: #fff; display: flex; align-items: center; justify-content: center; text-align: center; overflow: hidden; white-space: nowrap; min-width: 6px; transition: filter .15s, transform .15s; }
   .bar:hover, .bar.sel { filter: brightness(1.1); transform: scaleY(1.12); z-index: 2; }
   .bar.sel { box-shadow: 0 0 0 2px var(--sea); }
   .bar.ship { background: var(--water); }
@@ -431,6 +431,8 @@ const flightsNeeded = () => D.travel.filter(f => [f.arrive, f.depart].some(l => 
 
 // Trip facts from the sheet that stay off the Home page for now.
 const HIDDEN_FACTS = ["Booked through", "Group size", "Sailing"];
+// Good to Know cards from the sheet that stay off the Home page.
+const HIDDEN_KNOW = ["Gratuities"];
 
 /* ---------- Pages ---------- */
 const PAGES = [
@@ -448,8 +450,7 @@ function start(data) {
   D = data;
   $("lock").classList.add("hidden");
   $("app").classList.remove("hidden");
-  $("footer").innerHTML = `<span class="boat">🚢</span>Pulled from the family planning sheet on ${esc(D.updated)}.<br>
-    Add or change things in the sheet, and this site gets updated from it.<br><br><button class="linkbtn" id="lockBtn">Lock the site on this device</button>`;
+  $("footer").innerHTML = `<span class="boat">🚢</span><button class="linkbtn" id="lockBtn">Lock the site on this device</button>`;
   $("lockBtn").onclick = () => { local.del(PW_KEY); location.reload(); };
   window.addEventListener("hashchange", route);
   window.addEventListener("resize", () => { if (location.hash.startsWith("#/schedule")) drawGantt(); });
@@ -488,15 +489,14 @@ const VIEWS = {}, AFTER = {};
 /* ---------- Home ---------- */
 VIEWS.home = () => {
   const missing = famsMissing();
-  const ppl = D.rooms.reduce((a, r) => a + r[2].length, 0);
   const free = D.onboard.reduce((a, c) => a + c.items.length, 0);
   const tiles = [
     ["schedule", "🗓️", "Schedule", "The whole week as a bar chart: pre-trip, on the water, and post-trip."],
     ["travel", "✈️", "Travel and hotel", `Flights, live tracking, and the hotel. ${missing.length ? `${missing.length} families still need to add plans.` : "Everyone's plans are in."}`],
-    ["rooms", "🛏️", "Who's in which room", `${ppl} people in ${D.rooms.length} staterooms. Search for anyone.`],
+    ["rooms", "🛏️", "Who's in which room", "Find anyone's stateroom by name or deck."],
     ["numbers", "👕", "Family numbers", `All ${D.familyNumbers.length} of us, numbered in the order we joined the family. It's the number on the back of your T-shirt.`],
     ["onboard", "🎢", "Free on board", `${free} free things to do, see, and eat on the ship, plus buddy challenges.`],
-    ["ports", "🏝️", "Miami, Nassau, and CocoCay", "Photos of each port, each family's Nassau plans, and the CocoCay game plan."],
+    ["ports", "🏝️", "Miami, Nassau, and CocoCay", "Photos of each port, things to do in Nassau, and the CocoCay game plan."],
     ["packing", "🧳", "Packing", "What everyone gets, plus a packing list you can check off."]
   ];
   return `
@@ -504,7 +504,7 @@ VIEWS.home = () => {
   <section><div class="head"><h2>The trip</h2><p>Everything booked so far.</p></div>
     <dl class="facts">${D.trip.facts.filter(([k]) => !HIDDEN_FACTS.includes(k)).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></section>
   <section><div class="head"><h2>Good to know</h2><p>What we've already found out.</p></div>
-    <div class="know">${[...D.goodToKnow].sort((a, b) => a[0] - b[0]).map(([, ic, k, v, addr]) =>
+    <div class="know">${[...D.goodToKnow].filter(g => !HIDDEN_KNOW.includes(g[2])).sort((a, b) => a[0] - b[0]).map(([, ic, k, v, addr]) =>
       `<div class="card"><div class="icon">${esc(ic)}</div><h3>${esc(k)}</h3><p>${bold(v)}</p>${addr ? mapLinks(addr) : ""}</div>`).join("")}</div></section>`;
 };
 
@@ -586,6 +586,9 @@ function famLegs(f) {
   return legs;
 }
 
+// Width of a bar label in pixels (bar text is DM Sans, bold, .76rem).
+const textCtx = document.createElement("canvas").getContext("2d");
+const textW = s => { textCtx.font = `700 ${0.76 * parseFloat(getComputedStyle(document.documentElement).fontSize)}px "DM Sans", sans-serif`; return textCtx.measureText(s).width; };
 function drawChart(id) {
   const C = CHARTS[id], el = $("g-" + id); if (!el) return;
   const labelW = innerWidth <= 600 ? 108 : 150, GAP = 28;
@@ -624,10 +627,13 @@ function drawChart(id) {
     // Short events get a minimum width (centered on their real time) so they stay visible and tappable.
     const w = Math.max(w0, C.minBar), left = xw(i, a) - (w - w0) / 2;
     const full = ev.text ? `${ev.label} ${ev.text}` : ev.label;
-    const txt = n ? "" : w > full.length * 6.5 + 16 ? full : (w > ev.label.length * 6.5 + 12 ? ev.label : "");
+    // Use the full label, then the short one, then the short one in smaller type, so tight bars stay labeled.
+    const fits = (s, k = 1) => textW(s) * k + 8 <= w;
+    const txt = n ? "" : fits(full) ? full : fits(ev.label) ? ev.label : fits(ev.label, .84) ? ev.label : "";
+    const small = txt && !fits(txt);
     const sel = (gSel[id] || C.first) === ev.key;
     return `<button class="bar ${cls} ${sel ? "sel" : ""}" data-i="${k}" style="left:${left}px;width:${w}px" title="${esc(ev.title || full)}">
-      ${ev.fadeL && t(ev.start) >= wins[i][0] ? '<span class="fade-l"></span>' : ""}<span style="position:relative">${esc(txt)}</span>${ev.fadeR && t(ev.end) <= wins[i][1] ? '<span class="fade-r"></span>' : ""}</button>`;
+      ${ev.fadeL && t(ev.start) >= wins[i][0] ? '<span class="fade-l"></span>' : ""}<span style="position:relative${small ? ";font-size:.84em" : ""}">${esc(txt)}</span>${ev.fadeR && t(ev.end) <= wins[i][1] ? '<span class="fade-r"></span>' : ""}</button>`;
   }).join("");
 
   let html = row("", days, "g-days");
@@ -705,7 +711,7 @@ VIEWS.travel = () => {
   return `
   <section><div class="head"><h2>Flights and arrivals</h2><p>On travel day, tap <strong>Track flight</strong> to see live status.</p></div>
     ${missing.length ? `<div class="alert">📣 <div><strong>Still need travel plans from:</strong> ${missing.map(esc).join(", ")}.</div></div>` : ""}
-    ${need ? `<div class="alert info">✈️ <div><strong>${need} families still need to add airlines and flight numbers</strong> (with exact times) to the planning sheet so everyone can track them.</div></div>` : ""}
+    ${need ? `<div class="alert info">✈️ <div><strong>Still need flight numbers from ${need} ${need === 1 ? "family" : "families"}.</strong> Add them to the planning sheet so everyone can track them.</div></div>` : ""}
     <div class="controls">${[["families", "By family"], ["arr", "Arrivals board"], ["dep", "Departures board"]].map(([k, n]) => `<button class="chip ${travelTab === k ? "on" : ""}" data-tab="${k}">${n}</button>`).join("")}</div>
     <div id="travelBody">${travelBody()}</div></section>
   <section><div class="head"><h2>The hotel</h2><p>Where we stay before (and for some, after) the cruise.</p></div>
@@ -724,12 +730,12 @@ AFTER.travel = () => document.querySelectorAll("[data-tab]").forEach(b => b.oncl
 let roomQ = "", roomDeck = "all";
 VIEWS.rooms = () => {
   const decks = [...new Set(D.rooms.map(r => r[0].slice(0, 2)))].sort();
-  return `<section><div class="head"><h2>Who's in which room</h2><p>${D.rooms.reduce((a, r) => a + r[2].length, 0)} people in ${D.rooms.length} staterooms. The first two digits of a room number are the deck.</p></div>
+  return `<section><div class="head"><h2>Who's in which room</h2><p>The first two digits of a room number are the deck.</p></div>
     <div class="controls"><input class="search" id="roomQ" placeholder="🔎 Find someone, like Hannah or Walker" value="${esc(roomQ)}">
       <button class="chip ${roomDeck === "all" ? "on" : ""}" data-deck="all">All decks</button>
       ${decks.map(d => `<button class="chip ${roomDeck === d ? "on" : ""}" data-deck="${d}">Deck ${+d}</button>`).join("")}</div>
     <div id="roomList"></div>
-    <p class="totals">The sheet lists a room number next to one person in each group, and the people below that person are shown sharing the room. Let Andrew know if anything looks off.</p></section>`;
+    <p class="totals">Let Andrew know if anything looks off.</p></section>`;
 };
 function drawRooms() {
   const q = roomQ.trim().toLowerCase();
@@ -783,11 +789,11 @@ AFTER.numbers = () => {
 let actCat = "All", actQ = "";
 const FAV_KEY = "south-cruise-favs";
 VIEWS.onboard = () => `
-  <section><div class="head"><h2>Free on the ship</h2><p>All included in the fare, from Royal Caribbean's Wonder of the Seas page. Tap ⭐ to build your own list (saved on this device).</p></div>
+  <section><div class="head"><h2>Free on the ship</h2><p>All included in the fare. Tap any card for photos, or tap ⭐ to build your own list (saved on this device).</p></div>
     <div class="controls"><input class="search" id="actQ" placeholder="🔎 Search, like slide or show" value="${esc(actQ)}"></div>
     <div class="controls">${["All", ...D.onboard.map(c => c.cat), "⭐ My list"].map(c => `<button class="chip ${actCat === c ? "on" : ""}" data-cat="${esc(c)}">${D.onboard.find(o => o.cat === c)?.icon || ""} ${esc(c)}</button>`).join("")}</div>
     <div id="actList"></div></section>
-  <section><div class="head"><h2>Buddy challenges</h2><p>Ideas from the planning sheet for buddy pairs and punch cards.</p></div>
+  <section><div class="head"><h2>Buddy challenges</h2><p>Ideas for buddy pairs and punch cards.</p></div>
     <div class="buddies">${D.buddyIdeas.map(b => `<span>✅ ${esc(b)}</span>`).join("")}</div></section>
   <section><div class="card extra"><h3 style="color:var(--sea)">💳 These cost extra</h3><ul>${D.costsExtra.map(c => `<li>${esc(c)}</li>`).join("")}</ul></div></section>`;
 function drawActs() {
@@ -924,7 +930,7 @@ const packId = (c, i) => `${c}::${i}`;
 VIEWS.packing = () => `
   <section><div class="head"><h2>What everyone gets</h2><p>Every person in the family will be given these, so you don't need to pack them.</p></div>
     <div class="provided">${D.provided.map(([ic, n, d]) => `<div class="card gift"><div class="ic">${ic}</div><h3>${esc(n)}</h3><p>${esc(d)}</p></div>`).join("")}</div></section>
-  <section><div class="head"><h2>Packing list</h2><p>A first cut. Check things off as you pack; your checks are saved on this device.</p></div>
+  <section><div class="head"><h2>Packing list</h2><p>Check things off as you pack; your checks are saved on this device.</p></div>
     <div class="controls"><div class="progress"><div id="packBar"></div></div><strong id="packCount"></strong><button class="linkbtn" id="packReset">Start over</button></div>
     <div class="pack">${D.packing.map(([cat, ic, items]) => `<div class="card"><h3>${ic} ${esc(cat)} <small data-count="${esc(cat)}"></small></h3>
       ${items.map((it, i) => it.endsWith(":") ? `<p class="note">${esc(it)}</p>`
