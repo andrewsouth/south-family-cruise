@@ -573,11 +573,10 @@ const CHARTS = {
 // The two navy "Travel" bars on the whole-trip chart.
 function travelBars() {
   const s = travelSpan(), N = D.travel.length, bars = [];
-  const soFar = (n, what) => n < N ? ` ${n} of ${N} families have shared ${what} so far, so this may change.` : "";
   if (s.first !== null && s.first < t(BOARD)) bars.push({ key: "travel:in", label: "Arriving in Miami", title: "Getting to Miami", start: s.first, end: BOARD, style: "travel",
-    detail: `From the first family arriving (${fDayTime(s.first)}) until boarding Monday at about 11:30 am.${SHOW_TRAVEL_CHART ? " See the next chart for each family." : ""}${soFar(s.nIn, "arrival plans")}` });
+    detail: `From the first family arriving (${fDayTime(s.first)}) until boarding Monday at about 11:30 am.${SHOW_TRAVEL_CHART ? " See the next chart for each family." : ""}` });
   if (s.last !== null && s.last > t(DOCK)) bars.push({ key: "travel:out", label: "Heading home", title: "Heading home", start: DOCK, end: s.last, style: "travel",
-    detail: `From docking in Miami Friday at 6:00 am until the last family leaves Miami (${fDayTime(s.last)}).${SHOW_TRAVEL_CHART ? " See the next chart for each family." : ""}${soFar(s.nOut, "plans home")}` });
+    detail: `From docking in Miami Friday at 6:00 am until the last family leaves Miami (${fDayTime(s.last)}).${SHOW_TRAVEL_CHART ? " See the next chart for each family." : ""}` });
   return bars;
 }
 // The per-family "Getting to and from Miami" chart is hidden until everyone's travel plans are in. Set to true to show it.
