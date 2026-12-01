@@ -485,7 +485,8 @@ const BOARD = "2027-02-15T11:30:00-05:00", DOCK = "2027-02-19T06:00:00-05:00";
 // First family arriving and last family leaving, from the travel plans in so far.
 function travelSpan() {
   const ins = D.travel.filter(f => f.arrive).map(f => t(f.arrive.time || f.arrive.approx));
-  const outs = D.travel.filter(f => f.depart).map(f => t(f.depart.time || f.depart.approx));
+  // Ignore trips home more than a day after docking (e.g. someone staying on in Orlando) so the chart doesn't stretch.
+  const outs = D.travel.filter(f => f.depart).map(f => t(f.depart.time || f.depart.approx)).filter(x => x <= t(DOCK) + 30 * H);
   return { first: ins.length ? Math.min(...ins) : null, last: outs.length ? Math.max(...outs) : null, nIn: ins.length, nOut: outs.length };
 }
 // Two charts. "trip" is the whole trip at a glance, from the first family arriving to the last one leaving.
