@@ -339,6 +339,8 @@
   .linkbtn { border: 0; background: none; color: var(--teal); text-decoration: underline; padding: 0; font-weight: 500; }
 
   footer { text-align: center; color: var(--muted); font-size: .9rem; padding: 4rem 16px 3rem; }
+  footer .ask { margin: 0 0 .8rem; font-size: 1rem; color: var(--ink); }
+  footer .ask a { color: var(--sea); font-weight: 700; }
   footer .boat { display: block; width: 76px; height: 76px; margin: 0 auto .7rem; }
 
   @media (max-width: 600px) {
@@ -495,7 +497,9 @@ function start(data) {
   D = data;
   $("lock").classList.add("hidden");
   $("app").classList.remove("hidden");
-  $("footer").innerHTML = `<img class="boat" src="brand/rks50-lifering.svg" alt="RKS 50"><button class="linkbtn" id="lockBtn">Lock the site on this device</button>`;
+  $("footer").innerHTML = `<img class="boat" src="brand/rks50-lifering.svg" alt="RKS 50">
+    ${D.contactEmail ? `<p class="ask">Have a question? <a href="mailto:${esc(D.contactEmail)}?subject=${encodeURIComponent("Question about the family cruise")}">Send it here</a>.</p>` : ""}
+    <button class="linkbtn" id="lockBtn">Lock the site on this device</button>`;
   $("lockBtn").onclick = () => { local.del(PW_KEY); location.reload(); };
   window.addEventListener("hashchange", route);
   window.addEventListener("resize", () => { if (location.hash.startsWith("#/schedule")) drawGantt(); });
