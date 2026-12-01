@@ -811,7 +811,7 @@ VIEWS.onboard = () => `
     <div class="controls"><input class="search" id="actQ" placeholder="🔎 Search, like slide or show" value="${esc(actQ)}"></div>
     <div class="controls">${["All", ...D.onboard.map(c => c.cat), "⭐ My list"].map(c => `<button class="chip ${actCat === c ? "on" : ""}" data-cat="${esc(c)}">${D.onboard.find(o => o.cat === c)?.icon || ""} ${esc(c)}</button>`).join("")}</div>
     <div id="actList"></div></section>
-  <section><div class="head"><h2>Buddy challenges</h2><p>Ideas for buddy pairs and punch cards.</p></div>
+  <section><div class="head"><h2>Buddy challenges</h2><p>Ideas for buddy pairs and punch cards. 📌 Complete challenges to earn free pins!</p></div>
     <div class="buddies">${D.buddyIdeas.map(b => `<span>✅ ${esc(b)}</span>`).join("")}</div></section>
   <section><div class="card extra"><h3 style="color:var(--sea)">💳 These cost extra</h3><ul>${D.costsExtra.map(c => `<li>${esc(c)}</li>`).join("")}</ul></div></section>`;
 function drawActs() {
