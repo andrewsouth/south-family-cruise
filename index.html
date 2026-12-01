@@ -42,7 +42,7 @@
   #lock { min-height: 100vh; display: grid; place-items: center; padding: 16px;
     background: linear-gradient(180deg, #2D9CDB 0%, #56C1E0 45%, #1B998B 100%); }
   #lock form { background: #fff; border-radius: 24px; padding: 2rem; width: 100%; max-width: 380px; text-align: center; box-shadow: 0 20px 60px rgba(11,57,84,.3); }
-  #lock .boat { font-size: 3rem; line-height: 1; }
+  #lock .boat { display: block; width: 96px; height: 96px; margin: 0 auto; }
   #lock h1 { color: var(--sea); font-size: 1.8rem; margin: .6rem 0 .3rem; }
   #lock p { color: var(--muted); margin: 0 0 1.2rem; }
   #lock input[type=password] { width: 100%; font: inherit; padding: .8rem 1rem; border: 2px solid var(--line); border-radius: 12px; outline: none; }
@@ -358,7 +358,7 @@
 
 <div id="lock">
   <form id="lockForm" autocomplete="off">
-    <div class="boat">🚢</div>
+    <img class="boat" src="brand/rks50-lifering.svg" alt="RKS 50">
     <h1>South Family Cruise</h1>
     <p>This site is just for the family. Enter the family password to come aboard.</p>
     <input id="pw" type="password" placeholder="Family password" aria-label="Family password" autocomplete="current-password">
