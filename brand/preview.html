@@ -1,0 +1,23 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RKS 50 marks</title>
+<style>
+body{margin:0;padding:24px;background:#FFF8EE;font:15px/1.4 Arial,sans-serif;color:#1C2B36}
+h1{color:#0B3954;margin:0 0 4px}p{margin:0 0 20px;color:#5E6E7A}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}
+.c{background:#fff;border-radius:18px;padding:16px;box-shadow:0 6px 20px rgba(0,0,0,.06)}
+.c h2{font-size:16px;color:#0B3954;margin:0 0 10px}
+.row{display:flex;align-items:center;gap:14px}
+.big{width:150px;height:150px;object-fit:contain}
+.sm{display:flex;flex-direction:column;gap:8px;align-items:center}
+.sm img{width:40px;height:40px;object-fit:contain}.sm img.xs{width:22px;height:22px}
+.tee{position:relative;width:110px;height:110px}
+.tee svg{position:absolute;inset:0;width:100%;height:100%}
+.tee img{position:absolute;left:36%;top:30%;width:28%;height:28%;object-fit:contain}
+.wide .big{width:220px}
+</style></head><body>
+<h1>RKS 50 marks</h1><p>Six ideas. Each card: full size, emoji size (40 and 22 px), and on a navy T-shirt.</p>
+<div class="grid" id="g"></div>
+<script>
+const items=[["lifering","1. Life ring"],["anchor","2. Anchor"],["wheel","3. Ship's wheel"],["heart","4. Heart and waves"],["sunset","5. Sunset"],["wordmark","6. Wordmark"]];
+const tee=`<svg viewBox="0 0 200 200"><path d="M74 20 Q100 42 126 20 L172 40 L190 66 L168 88 L150 74 L150 186 L50 186 L50 74 L32 88 L10 66 L28 40 Z" fill="#0B3954"/></svg>`;
+g.innerHTML=items.map(([f,t])=>`<div class="c ${f==="wordmark"?"wide":""}"><h2>${t}</h2><div class="row"><img class="big" src="rks50-${f}.svg"><div class="sm"><img src="rks50-${f}.svg"><img class="xs" src="rks50-${f}.svg"></div><div class="tee">${tee}<img src="rks50-${f}.svg"></div></div></div>`).join("");
+</script></body></html>

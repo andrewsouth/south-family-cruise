@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <circle cx="100" cy="100" r="95" fill="none" stroke="#E9CF9E" stroke-width="4" stroke-dasharray="7 3"/>
+  <circle cx="100" cy="100" r="86" fill="#fff"/>
+  <g fill="#FF6B5B"><path d="M67.09 20.55A86 86 0 0 1 132.91 20.55L117.60 57.50A46 46 0 0 0 82.40 57.50Z"/><path d="M179.45 67.09A86 86 0 0 1 179.45 132.91L142.50 117.60A46 46 0 0 0 142.50 82.40Z"/><path d="M132.91 179.45A86 86 0 0 1 67.09 179.45L82.40 142.50A46 46 0 0 0 117.60 142.50Z"/><path d="M20.55 132.91A86 86 0 0 1 20.55 67.09L57.50 82.40A46 46 0 0 0 57.50 117.60Z"/></g>
+  <circle cx="100" cy="100" r="86" fill="none" stroke="#0B3954" stroke-width="5"/>
+  <circle cx="100" cy="100" r="46" fill="#0B3954"/>
+  <rect transform="rotate(45 100 100)" x="95.5" y="7" width="9" height="52" rx="4.5" fill="#E9CF9E" stroke="#0B3954" stroke-width="2.5"/><rect transform="rotate(135 100 100)" x="95.5" y="7" width="9" height="52" rx="4.5" fill="#E9CF9E" stroke="#0B3954" stroke-width="2.5"/><rect transform="rotate(225 100 100)" x="95.5" y="7" width="9" height="52" rx="4.5" fill="#E9CF9E" stroke="#0B3954" stroke-width="2.5"/><rect transform="rotate(315 100 100)" x="95.5" y="7" width="9" height="52" rx="4.5" fill="#E9CF9E" stroke="#0B3954" stroke-width="2.5"/>
+  <text x="100" y="87" text-anchor="middle" font-family="Arial Black, Arial, Helvetica, sans-serif" font-weight="900" font-size="15" fill="#FFC857" letter-spacing="2.5">RKS</text>
+  <text x="100" y="124" text-anchor="middle" font-family="Arial Black, Arial, Helvetica, sans-serif" font-weight="900" font-size="40" fill="#fff">50</text>
+  <path d="M83 133q4.25-3.5 8.5 0t8.5 0t8.5 0t8.5 0" fill="none" stroke="#7FD1E8" stroke-width="3" stroke-linecap="round"/>
+</svg>

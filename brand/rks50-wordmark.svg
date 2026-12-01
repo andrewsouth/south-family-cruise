@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 140">
+  <text x="12" y="92" font-family="Arial Black, Arial, Helvetica, sans-serif" font-weight="900" font-size="78" fill="#0B3954" letter-spacing="2">RKS</text>
+  <path d="M14 112Q34 100 54 112T94 112T134 112T174 112T214 112" fill="none" stroke="#1B998B" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="262" cy="70" r="52" fill="#FF6B5B"/>
+  <circle cx="262" cy="70" r="52" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="14 10"/>
+  <text x="262" y="90" text-anchor="middle" font-family="Arial Black, Arial, Helvetica, sans-serif" font-weight="900" font-size="52" fill="#fff">50</text>
+</svg>

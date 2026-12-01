@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <g stroke="#0B3954" stroke-width="9" stroke-linecap="round">
+    <path d="M100 8V192M8 100H192M35 35L165 165M165 35L35 165"/>
+  </g>
+  <g fill="#0B3954"><circle cx="100" cy="10" r="9"/><circle cx="100" cy="190" r="9"/><circle cx="10" cy="100" r="9"/><circle cx="190" cy="100" r="9"/><circle cx="36" cy="36" r="9"/><circle cx="164" cy="164" r="9"/><circle cx="164" cy="36" r="9"/><circle cx="36" cy="164" r="9"/></g>
+  <circle cx="100" cy="100" r="66" fill="none" stroke="#1B998B" stroke-width="16"/>
+  <circle cx="100" cy="100" r="42" fill="#FFC857" stroke="#0B3954" stroke-width="5"/>
+  <text x="100" y="91" text-anchor="middle" font-family="Arial Black, Arial, Helvetica, sans-serif" font-weight="900" font-size="13" fill="#0B3954" letter-spacing="2">RKS</text>
+  <text x="100" y="124" text-anchor="middle" font-family="Arial Black, Arial, Helvetica, sans-serif" font-weight="900" font-size="34" fill="#0B3954">50</text>
+</svg>

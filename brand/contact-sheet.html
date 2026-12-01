@@ -1,0 +1,36 @@
+<!doctype html><html><head><meta charset="utf-8"><title>RKS 50 logo ideas</title>
+<style>
+@page{size:11in 8.5in;margin:0}
+@media print{body{zoom:.638}}
+html,body{margin:0}
+body{width:1650px;height:1275px;box-sizing:border-box;padding:56px 64px;background:#FFF8EE;font:20px/1.35 Arial,Helvetica,sans-serif;color:#1C2B36}
+h1{font-size:44px;color:#0B3954;margin:0}
+.sub{color:#5E6E7A;margin:6px 0 30px;font-size:22px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:28px}
+.c{background:#fff;border-radius:22px;padding:24px 24px 20px;box-shadow:0 6px 20px rgba(0,0,0,.06);height:470px;box-sizing:border-box;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;justify-content:center;flex:1;gap:26px}
+.big{width:260px;height:260px;object-fit:contain}
+.wide .big{width:420px;height:190px}
+.side{display:flex;flex-direction:column;align-items:center;gap:14px}
+.side img{width:48px;height:48px;object-fit:contain}
+.tee{position:relative;width:110px;height:110px}
+.tee svg{position:absolute;inset:0;width:100%;height:100%}
+.tee img{position:absolute;left:35%;top:29%;width:30%;height:30%;object-fit:contain}
+h2{margin:10px 0 2px;font-size:26px;color:#0B3954}
+.c p{margin:0;color:#5E6E7A;font-size:18px}
+.foot{margin-top:24px;color:#5E6E7A;font-size:17px}
+</style></head><body>
+<h1>RKS 50: logo ideas</h1>
+<div class="sub">Randy and Karen South, 50 years (1977 to 2027). Small images show each mark at emoji size and on a navy T-shirt. Which do you like?</div>
+<div class="grid" id="g"></div>
+<div class="foot">Final versions would be refined and prepared for printing (shirts, stickers, and the family website).</div>
+<script>
+const tee=`<svg viewBox="0 0 200 200"><path d="M74 20 Q100 42 126 20 L172 40 L190 66 L168 88 L150 74 L150 186 L50 186 L50 74 L32 88 L10 66 L28 40 Z" fill="#0B3954"/></svg>`;
+const items=[["lifering","1. Life ring","A cruise life preserver with RKS 50 in the middle."],
+["anchor","2. Anchor","A white anchor on teal, with 50 across the middle."],
+["wheel","3. Ship's wheel","A navy and teal wheel with RKS 50 in a gold center."],
+["heart","4. Heart and waves","A coral heart with ocean waves, for the anniversary."],
+["sunset","5. Sunset","50 over a setting sun and layered waves."],
+["wordmark","6. Wordmark","RKS with a wave underline and a coral 50 badge."]];
+g.innerHTML=items.map(([f,t,d])=>`<div class="c ${f==="wordmark"?"wide":""}"><div class="top"><img class="big" src="rks50-${f}.svg"><div class="side"><img src="rks50-${f}.svg">${f==="wordmark"?"":`<div class="tee">${tee}<img src="rks50-${f}.svg"></div>`}</div></div><h2>${t}</h2><p>${d}</p></div>`).join("");
+</script></body></html>

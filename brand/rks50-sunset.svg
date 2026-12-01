@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <defs>
+    <clipPath id="c"><circle cx="100" cy="100" r="92"/></clipPath>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF6B5B"/><stop offset="1" stop-color="#FFC857"/></linearGradient>
+  </defs>
+  <g clip-path="url(#c)">
+    <rect width="200" height="200" fill="url(#sky)"/>
+    <circle cx="100" cy="122" r="50" fill="#FFF3C4"/>
+    <path d="M0 124Q25 112 50 124T100 124T150 124T200 124V200H0Z" fill="#2D9CDB"/>
+    <path d="M0 144Q25 132 50 144T100 144T150 144T200 144V200H0Z" fill="#1B998B"/>
+    <path d="M0 164Q25 152 50 164T100 164T150 164T200 164V200H0Z" fill="#0B3954"/>
+  </g>
+  <circle cx="100" cy="100" r="92" fill="none" stroke="#0B3954" stroke-width="5"/>
+  <text x="100" y="112" text-anchor="middle" font-family="Arial Black, Arial, Helvetica, sans-serif" font-weight="900" font-size="56" fill="#0B3954">50</text>
+  <text x="100" y="186" text-anchor="middle" font-family="Arial Black, Arial, Helvetica, sans-serif" font-weight="900" font-size="14" fill="#fff" letter-spacing="3">RKS</text>
+</svg>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <defs><clipPath id="h"><path d="M100 182C38 136 10 100 22 66C33 34 76 28 100 58C124 28 167 34 178 66C190 100 162 136 100 182Z"/></clipPath></defs>
+  <path d="M100 182C38 136 10 100 22 66C33 34 76 28 100 58C124 28 167 34 178 66C190 100 162 136 100 182Z" fill="#FF6B5B"/>
+  <g clip-path="url(#h)">
+    <path d="M0 132Q25 118 50 132T100 132T150 132T200 132V200H0Z" fill="#2D9CDB"/>
+    <path d="M0 146Q25 132 50 146T100 146T150 146T200 146V200H0Z" fill="#0B3954"/>
+  </g>
+  <text x="100" y="112" text-anchor="middle" font-family="Arial Black, Arial, Helvetica, sans-serif" font-weight="900" font-size="46" fill="#fff">50</text>
+  <text x="100" y="168" text-anchor="middle" font-family="Arial Black, Arial, Helvetica, sans-serif" font-weight="900" font-size="14" fill="#fff" letter-spacing="2">RKS</text>
+</svg>
