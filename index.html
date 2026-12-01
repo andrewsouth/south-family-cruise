@@ -277,6 +277,7 @@
   .plan span { text-align: right; }
   .plan .tbd { color: var(--coral); font-weight: 500; }
   .tags { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; align-items: center; }
+  .opthead { color: var(--sea); font-size: 1.2rem; margin: 1.4rem 0 .7rem; }
   .opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; }
   .opt { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
   .opt figure { position: relative; margin: 0; height: 190px; flex: none; background: #DCEFF5; overflow: hidden; }
@@ -925,12 +926,36 @@ const photos = key => `<div class="photos">${PORT_PHOTOS[key].map(([f, cap, who,
   `<figure><img src="img/ports/${f}" alt="${esc(cap)}" loading="lazy"><figcaption>${esc(cap)}<small>Photo: <a href="${page}" target="_blank" rel="noopener">${esc(who)}</a>, <a href="${licUrl}" target="_blank" rel="noopener">${lic}</a></small></figcaption></figure>`).join("")}</div>`;
 
 
-// Things to do in Nassau: [photo, title, what it is, book through, cost, credit].
+// Things to do in Nassau (free first, then excursions): [photo, title, what it is, book through, cost, credit].
 // Photo is a file in img/ports/, "enc:<file>" for an encrypted one, or "ship:<file>" for img/ship/.
 // Credit: [author, license, license URL, source page], or a plain source name for encrypted photos.
 // Prices seen Nov 2026 (operator sites, press, and cruise-line listings); check before booking.
 const BY4 = ["CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"];
-const NASSAU_OPTIONS = [
+const NASSAU_FREE = [
+  ["enc:nassau-junkanoo.jpg", "Junkanoo Beach", "A free public beach, about a 13-minute walk from the ship. Busy, with no lifeguards.",
+    "Nothing to book", "Free; a chair and umbrella run about $20 to $40", ["Nassau Cruise Port"]],
+  ["nassau-straw-market.jpg", "Straw Market", "Nassau's covered market for straw bags, crafts, and souvenirs on Bay Street, about a 5-minute walk. Bargaining is normal; bring small bills.",
+    "Nothing to book", "Free to browse", ["Samuel Felinton Photography", ...BY4, COMMONS + "Front_entrance_of_Straw_Market_in_Nassau_2026.jpg"]],
+  ["nassau-parliament.jpg", "Parliament Square", "The pink colonial government buildings and Queen Victoria's statue, one block from the pier.",
+    "Nothing to book", "Free", ["Bluerasberry", ...BY4, COMMONS + "Downtown_Nassau_-_2025_-_House_of_Assembly_(2).jpg"]],
+  ["nassau-woodes-rogers.jpg", "The harbor front", "Woodes Rogers Walk runs along the water next to the cruise port, with views of the ships and local boats. Flat and stroller-friendly.",
+    "Nothing to book", "Free", ["Larry D. Moore", ...BY4, COMMONS + "Woodes_Rogers_Walk_Nassau_Bahamas_2024.jpg"]],
+  ["nassau-staircase.jpg", "Queen's Staircase", "66 steps carved out of limestone, about a 15-minute walk uphill. Fort Fincastle is at the top, but it has been closed for repairs, so plan on the staircase.",
+    "Nothing to book", "Free (grandparents can take a taxi to the top)", ["Banja-Frans Mulder", "CC BY 3.0", "https://creativecommons.org/licenses/by/3.0/", COMMONS + "Bahamas_-_Nassau,_Queens_Staircase_-_panoramio.jpg"]],
+  ["nassau-government-house.jpg", "Government House", "The pink governor's mansion with the Columbus statue on its steps, about a 10-minute walk uphill. View it from the gate.",
+    "Nothing to book", "Free", ["P. Hughes", ...BY4, COMMONS + "Nassau_-_Government_House.jpg"]],
+  ["nassau-christ-church.jpg", "Downtown churches", "Christ Church Cathedral (1841) is about a 7-minute walk, and St. Andrew's Kirk (1810) is on the way to the Queen's Staircase. Visitors are welcome when they're open.",
+    "Nothing to book", "Free (donations welcome)", ["Bluerasberry", ...BY4, COMMONS + "Downtown_Nassau_-_2025_-_Christ_Church_Cathedral_(2).jpg"]],
+  ["nassau-fish-fry.jpg", "Arawak Cay Fish Fry", "A row of colorful shacks serving conch fritters, fried fish, and Bahamian food. About a 30-minute walk west past Junkanoo Beach, or a short taxi.",
+    "Nothing to book", "Free to walk around; you pay for food", ["LittleT889", ...BY4, COMMONS + "Arawak_Cay.jpg"]],
+  ["nassau-pompey.jpg", "Pompey Museum", "A small museum about slavery and emancipation in a 1760s building on Bay Street, about a 5-minute walk. Best for teens and adults.",
+    "Pay at the door (cash)", "About $3 to $5 adults, $1 kids", ["Bluerasberry", ...BY4, COMMONS + "Downtown_Nassau_-_2025_-_Pompey_Museum_(1).jpg"]],
+  ["nassau-fort-charlotte.jpg", "Fort Charlotte", "Nassau's biggest fort, with dungeons and tunnels, about a mile west (a 30-minute walk or short taxi). Pairs well with the Fish Fry. Open 8:00 am to 4:00 pm.",
+    "Pay at the gate", "About $5 adults, $3 seniors, $2 kids under 12", ["Ahodges7", "CC BY-SA 3.0", "https://creativecommons.org/licenses/by-sa/3.0/", COMMONS + "Fort_Charlotte,_Nassau,_The_Bahamas.jpg"]],
+  ["ship:pool-deck.jpg", "Stay on the ship", "The pools and slides are much quieter while most people are ashore.",
+    "Nothing to book", "Included", ["Joe Shlabotnik", "CC BY-NC-SA 2.0", "https://creativecommons.org/licenses/by-nc-sa/2.0/", FLICKR + "52620325516"]]
+];
+const NASSAU_PAID = [
   ["enc:nassau-beach-club.jpg", "Royal Beach Club Paradise Island", "Royal Caribbean's own beach club, a short ferry ride from the pier. Food, drinks, and towels included.",
     "Royal Caribbean (app or Cruise Planner); book early", "About $130 adults, $110 kids 4 to 12, under 4 free", ["Royal Caribbean"]],
   ["nassau-atlantis.jpg", "Atlantis Aquaventure", "The big water park at Atlantis, a short ferry ride across the harbor. Open 10:00 am to 5:00 pm.",
@@ -941,14 +966,10 @@ const NASSAU_OPTIONS = [
     "Pearl Island directly, or Royal Caribbean", "About $85 adults, $45 kids 4 to 12; with snorkeling about $100 and $60", ["Royal Caribbean"]],
   ["enc:nassau-catamaran.jpg", "Catamaran sail and snorkel", "About 3 hours of sailing, with a stop to snorkel a reef. Leaves from the harbor by the pier.",
     "Royal Caribbean, or a local operator like Seahorse", "About $80 to $120 adults, $65 to $75 kids", ["Royal Caribbean"]],
-  ["enc:nassau-junkanoo.jpg", "Junkanoo Beach", "A free public beach, about a 13-minute walk from the ship. Busy, with no lifeguards.",
-    "Nothing to book", "Free; a chair and umbrella run about $20 to $40", ["Nassau Cruise Port"]],
-  ["nassau-straw-market.jpg", "Downtown on foot", "The Straw Market and Parliament Square are a 5-minute walk. The Queen's Staircase and Fort Fincastle are about 15 minutes, uphill.",
-    "Nothing to book", "Free, or a few dollars for the fort", ["Samuel Felinton Photography", ...BY4, COMMONS + "Front_entrance_of_Straw_Market_in_Nassau_2026.jpg"]],
   ["nassau-bay-street.jpg", "Food tour", "Tru Bahamian's \"Bites of Nassau\": about 3 hours of tastings around downtown (enough for lunch). Small groups that fill up.",
     "Tru Bahamian Food Tours directly", "About $69 adults, $49 kids 12 and under", ["Bluerasberry", ...BY4, COMMONS + "Downtown_Nassau_-_2025_-_Bay_Street_(1).jpg"]],
-  ["ship:pool-deck.jpg", "Stay on the ship", "The pools and slides are much quieter while most people are ashore.",
-    "Nothing to book", "Included", ["Joe Shlabotnik", "CC BY-NC-SA 2.0", "https://creativecommons.org/licenses/by-nc-sa/2.0/", FLICKR + "52620325516"]]
+  ["nassau-junkanoo-museum.jpg", "Bahamas Museum of Junkanoo", "Hands-on Junkanoo costumes and drums, right at the cruise port. Open 8:00 am to 4:00 pm.",
+    "Pay at the door", "About $20 (guided); 3 and under free", ["Bluerasberry", ...BY4, COMMONS + "Downtown_Nassau_-_2025_-_Museum_of_Junkanoo_(1).jpg"]]
 ];
 const optCard = ([f, title, what, book, cost, [who, lic, licUrl, page]]) => `<div class="card opt">
   <figure>${f.startsWith("enc:") ? `<img data-enc="${f.slice(4)}" alt="${esc(title)}">` : `<img src="img/${f.startsWith("ship:") ? "ship/" + f.slice(5) : "ports/" + f}" alt="${esc(title)}" loading="lazy">`}</figure>
@@ -960,7 +981,10 @@ VIEWS.ports = () => `
     ${photos("miami")}
     ${mapLinks("PortMiami, Miami, FL")}</section>
   <section><div class="head"><h2>🐬 Nassau, Tuesday</h2><p>In port 8:00 am to 5:00 pm. Excursions are optional and cost extra. Prices are approximate; plan to be back at the pier by 4:00 pm.</p></div>
-    <div class="opts">${NASSAU_OPTIONS.map(optCard).join("")}</div></section>
+    <h3 class="opthead">Free (or almost free), walking from the ship</h3>
+    <div class="opts">${NASSAU_FREE.map(optCard).join("")}</div>
+    <h3 class="opthead">Excursions</h3>
+    <div class="opts">${NASSAU_PAID.map(optCard).join("")}</div></section>
   <section><div class="head"><h2>🏖️ Perfect Day at CocoCay, Thursday</h2><p>In port 7:00 am to 5:00 pm.</p></div>
     ${photos("cococay")}
     <div class="card infocard"><ul>${D.cococayInfo.map(i => `<li>${i}</li>`).join("")}</ul></div></section>`;
@@ -968,15 +992,21 @@ AFTER.ports = () => fillPrivatePhotos(document);
 
 /* ---------- Packing ---------- */
 const PACK_KEY = "south-cruise-packed";
+// Packing groups that stay off the list.
+const HIDDEN_PACK = ["Family fun"];
+// Packing text with links for phrases that point somewhere useful.
+const PACK_LINKS = [["Royal Caribbean's prohibited items list", "https://www.royalcaribbean.com/faq/questions/prohibited-items-onboard-policy"]];
+const packText = it => PACK_LINKS.reduce((h, [phrase, url]) => h.replace(esc(phrase), `<a href="${url}" target="_blank" rel="noopener">${esc(phrase)}</a>`), esc(it));
+const PACKING = () => D.packing.filter(([cat]) => !HIDDEN_PACK.includes(cat));
 const packId = (c, i) => `${c}::${i}`;
 VIEWS.packing = () => `
   <section><div class="head"><h2>What everyone gets</h2><p>Every person in the family will be given these, so you don't need to pack them.</p></div>
     <div class="provided">${D.provided.map(([ic, n, d]) => `<div class="card gift"><div class="ic">${ic}</div><h3>${esc(n)}</h3><p>${esc(d)}</p></div>`).join("")}</div></section>
   <section><div class="head"><h2>Packing list</h2><p>Check things off as you pack; your checks are saved on this device.</p></div>
     <div class="controls"><div class="progress"><div id="packBar"></div></div><strong id="packCount"></strong><button class="linkbtn" id="packReset">Start over</button></div>
-    <div class="pack">${D.packing.map(([cat, ic, items]) => `<div class="card"><h3>${ic} ${esc(cat)} <small data-count="${esc(cat)}"></small></h3>
+    <div class="pack">${PACKING().map(([cat, ic, items]) => `<div class="card"><h3>${ic} ${esc(cat)} <small data-count="${esc(cat)}"></small></h3>
       ${items.map((it, i) => it.endsWith(":") ? `<p class="note">${esc(it)}</p>`
-        : `<label><input type="checkbox" data-pack="${esc(packId(cat, it))}" data-cat="${esc(cat)}"><span>${esc(it)}</span></label>`).join("")}</div>`).join("")}</div></section>`;
+        : `<label><input type="checkbox" data-pack="${esc(packId(cat, it))}" data-cat="${esc(cat)}"><span>${packText(it)}</span></label>`).join("")}</div>`).join("")}</div></section>`;
 function drawPack() {
   const done = new Set(local.json(PACK_KEY) || []);
   const boxes = [...document.querySelectorAll("[data-pack]")];
