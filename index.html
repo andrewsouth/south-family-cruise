@@ -330,6 +330,11 @@
   .pack label:first-of-type { border-top: 0; }
   .pack input { width: 18px; height: 18px; margin-top: .15rem; accent-color: var(--teal); flex: 0 0 auto; }
   .pack label.done span { text-decoration: line-through; color: var(--muted); }
+  .nopack { display: flex; gap: .65rem; align-items: flex-start; padding: .4rem 0; border-top: 1px dashed var(--line); font-size: .94rem; }
+  .nopack:first-of-type { border-top: 0; }
+  .nopack .no { position: relative; flex: none; width: 18px; height: 18px; margin-top: .1rem; border: 2.5px solid #D64545; border-radius: 50%; box-sizing: border-box; }
+  .nopack .no::after { content: ""; position: absolute; left: 50%; top: 50%; width: 2.5px; height: 15px; background: #D64545; transform: translate(-50%, -50%) rotate(45deg); }
+  .pack .nopack + .note, .pack h3 + .note { margin-top: .5rem; }
   .pack .note { font-size: .88rem; color: var(--muted); font-style: italic; margin: 0 0 .2rem; }
   .linkbtn { border: 0; background: none; color: var(--teal); text-decoration: underline; padding: 0; font-weight: 500; }
 
@@ -1068,6 +1073,8 @@ AFTER.cococay = () => drawMap("cococayMap", COCOCAY_PINS.map(([ll, t, note, k], 
 
 /* ---------- Packing ---------- */
 const PACK_KEY = "south-cruise-packed";
+// Packing groups shown as "don't bring" lists: no checkboxes, not counted.
+const NO_PACK = ["Leave at home"];
 // Packing groups that stay off the list.
 const HIDDEN_PACK = ["Family fun"];
 // Packing text with links for phrases that point somewhere useful.
@@ -1080,7 +1087,11 @@ VIEWS.packing = () => `
     <div class="provided">${D.provided.map(([ic, n, d]) => `<div class="card gift"><div class="ic">${ic}</div><h3>${esc(n)}</h3><p>${esc(d)}</p></div>`).join("")}</div></section>
   <section><div class="head"><h2>Packing list</h2><p>Check things off as you pack; your checks are saved on this device.</p></div>
     <div class="controls"><div class="progress"><div id="packBar"></div></div><strong id="packCount"></strong><button class="linkbtn" id="packReset">Start over</button></div>
-    <div class="pack">${PACKING().map(([cat, ic, items]) => `<div class="card"><h3>${ic} ${esc(cat)} <small data-count="${esc(cat)}"></small></h3>
+    <div class="pack">${PACKING().map(([cat, ic, items]) => NO_PACK.includes(cat)
+      // "Leave at home": no checkboxes and no count; each item gets a no symbol, and "Check ..." lines are a note.
+      ? `<div class="card"><h3>${ic} ${esc(cat)}</h3>${items.map(it => /^Check\b/.test(it) ? `<p class="note">${packText(it)}</p>`
+          : `<div class="nopack"><span class="no" aria-hidden="true"></span><span>${packText(it)}</span></div>`).join("")}</div>`
+      : `<div class="card"><h3>${ic} ${esc(cat)} <small data-count="${esc(cat)}"></small></h3>
       ${items.map((it, i) => it.endsWith(":") ? `<p class="note">${esc(it)}</p>`
         : `<label><input type="checkbox" data-pack="${esc(packId(cat, it))}" data-cat="${esc(cat)}"><span>${packText(it)}</span></label>`).join("")}</div>`).join("")}</div></section>`;
 function drawPack() {
