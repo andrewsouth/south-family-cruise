@@ -362,8 +362,27 @@ async function decrypt(password) {
   const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: unb64(encrypted.salt), iterations: encrypted.iter, hash: "SHA-256" },
     base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
   const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(encrypted.iv) }, key, unb64(encrypted.ct));
-  return JSON.parse(new TextDecoder().decode(pt)).data;
+  const obj = JSON.parse(new TextDecoder().decode(pt));
+  photoKeyRaw = obj.photoKey || null;
+  return obj.data;
 }
+
+// Private photos live encrypted in img/enc/<name>.bin (12-byte IV, then AES-GCM data), unlocked with
+// the photo key that comes inside data.enc.json. Decrypted once, then cached as blob URLs.
+let photoKeyRaw = null, photoKeyP = null;
+const photoCache = {};
+function privatePhoto(name) {
+  if (!photoKeyRaw) return Promise.reject(new Error("locked"));
+  photoKeyP ??= crypto.subtle.importKey("raw", unb64(photoKeyRaw), "AES-GCM", false, ["decrypt"]);
+  return photoCache[name] ??= (async () => {
+    const buf = new Uint8Array(await (await fetch(`img/enc/${name}.bin`)).arrayBuffer());
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.subarray(0, 12) }, await photoKeyP, buf.subarray(12));
+    return URL.createObjectURL(new Blob([pt], { type: "image/jpeg" }));
+  })();
+}
+// Fill <img data-enc="name.jpg"> tags inside el with their decrypted photos.
+const fillPrivatePhotos = el => el.querySelectorAll("img[data-enc]").forEach(img =>
+  privatePhoto(img.dataset.enc).then(u => { img.src = u; }).catch(() => img.closest("figure")?.remove()));
 
 async function tryUnlock(password, remember) {
   let data;
@@ -794,25 +813,45 @@ function drawActs() {
 // Each: [file, caption, author, license, license URL, source page]
 const SHLAB = ["Joe Shlabotnik", "CC BY-NC-SA 2.0", "https://creativecommons.org/licenses/by-nc-sa/2.0/"];
 const FLICKR = "https://www.flickr.com/photos/40646519@N00/";
-const SHIP_GENERAL = [
-  ["ship-miami.jpg", "Wonder of the Seas docked in Miami", "Z thomas", "CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/", "https://commons.wikimedia.org/wiki/File:Wonder_of_the_Seas_in_Miami_20251201.jpg"],
-  ["ship-at-sea.jpg", "Wonder of the Seas under way", "Master0Garfield", "CC0", "https://creativecommons.org/publicdomain/zero/1.0/", "https://commons.wikimedia.org/wiki/File:Wonder_of_the_Seas_Jan_30_2025.jpg"]
-];
+// Royal Caribbean's own photos are kept private: encrypted in img/enc/, shown only after the password.
+const RC_PAGE = "https://www.royalcaribbean.com/cruise-ships/wonder-of-the-seas";
+const rc = (f, cap, sister) => ["enc:rc-" + f + ".jpg", cap + (sister ? ` (on sister ship ${sister} of the Seas)` : ""), "Royal Caribbean", "", "", RC_PAGE];
 const sp = (f, cap, id) => [f, cap, ...SHLAB, FLICKR + id];
+const SHIP_GENERAL = [
+  rc("ship-aerial", "Wonder of the Seas from above"),
+  ["ship-miami.jpg", "Wonder of the Seas docked in Miami", "Z thomas", "CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/", "https://commons.wikimedia.org/wiki/File:Wonder_of_the_Seas_in_Miami_20251201.jpg"]
+];
 const SHIP_PHOTOS = {
-  "Ultimate Abyss": [sp("abyss-entrance.jpg", "The anglerfish entrance at the top of the Ultimate Abyss", "52624269280"), sp("abyss-slide.jpg", "The slides twist down 10 decks to the Boardwalk", "52624267200")],
-  "The Perfect Storm waterslides": [sp("pool-deck-slides.jpg", "The pool deck, with the waterslides behind", "52609894476")],
-  "Zip Line": [sp("boardwalk-above.jpg", "Looking down on the Boardwalk, which the zip line crosses", "52624140821")],
-  "FlowRider": [sp("flowrider.jpg", "The FlowRider at the back of the ship", "52760562928"), sp("flowrider-2.jpg", "Bodyboarding the FlowRider", "52657846766")],
-  "Rock climbing wall": [sp("climbing-walls.jpg", "The climbing walls rise on both sides of the AquaTheater", "52668059333")],
-  "Mini golf": [sp("mini-golf.jpg", "The ocean-themed mini golf course", "52657424834"), sp("mini-golf-2.jpg", "Mini golf on the top deck", "52657634728")],
-  "inTENse (AquaTheater)": [sp("aquatheater.jpg", "The AquaTheater, at the back of the Boardwalk", "52758748416"), sp("aquatheater-tightrope.jpg", "A slackliner high above the AquaTheater at night", "52623615027")],
-  "The Effectors II: Crash 'n' Burn": [sp("effectors-stage.jpg", "The Effectors II on stage", "52758172447"), sp("effectors-sign.jpg", "The Effectors II", "52695836818")],
-  "Wonder Playscape": [sp("playscape.jpg", "The Wonder Playscape", "52656655447")],
-  "Splashaway Bay": [sp("splash-area.jpg", "The kids' splash area on the pool deck", "52657842046")],
-  "Five pools": [sp("pool-deck.jpg", "The main pool deck", "52620325516"), sp("pool-deck-2.jpg", "Loungers by the pool", "52610384543")],
-  "Café Promenade": [sp("cafe-promenade.jpg", "Café Promenade on the Royal Promenade", "52657357264"), sp("royal-promenade.jpg", "The Royal Promenade", "52623618052")],
-  "Dog House and El Loco Fresh": [sp("el-loco-fresh.jpg", "El Loco Fresh", "52657589945")]
+  "Ultimate Abyss": [rc("abyss", "Inside the Ultimate Abyss"), sp("abyss-entrance.jpg", "The anglerfish entrance at the top, on our ship", "52624269280")],
+  "The Perfect Storm waterslides": [rc("perfect-storm", "Racing on the Perfect Storm slides"), rc("perfect-storm-2", "The Supercell funnel")],
+  "Zip Line": [rc("zipline", "Zip-lining over the Boardwalk")],
+  "FlowRider": [rc("flowrider", "Surfing the FlowRider")],
+  "Rock climbing wall": [rc("rockwall", "Ringing the bell at the top")],
+  "Mini golf": [rc("minigolf", "Wonder Dunes mini golf")],
+  "Ice skating": [rc("iceskating", "Open skate on the ice rink", "Harmony")],
+  "Sports court": [rc("sports-court", "Basketball on the sports court")],
+  "Pickleball": [rc("pickleball", "Pickleball on the sports court", "Harmony")],
+  "inTENse (AquaTheater)": [rc("intense", "High divers over the AquaTheater pool")],
+  "365: The Seasons on Ice": [rc("365", "365: The Seasons on Ice"), rc("ice-show", "A skater in one of the ice shows")],
+  "Voices": [rc("voices", "Voices")],
+  "The Effectors II: Crash 'n' Burn": [rc("effectors", "The Effectors II: Crash & Burn"), sp("effectors-stage.jpg", "The Effectors II on stage on our ship", "52758172447")],
+  "Music Hall": [rc("music-hall", "A band on stage at Music Hall")],
+  "Spotlight Karaoke": [rc("karaoke", "Singing at Spotlight Karaoke", "Oasis")],
+  "Shush! silent disco": [rc("silent-disco", "A silent disco")],
+  "Comedy Live": [rc("comedy", "The comedy club", "Harmony")],
+  "Adventure Ocean": [rc("adventure-ocean", "Crafts at Adventure Ocean", "Oasis")],
+  "Wonder Playscape": [rc("playscape", "Wonder Playscape")],
+  "Splashaway Bay": [rc("splashaway", "Splashaway Bay")],
+  "Teen lounge": [rc("teens", "Teens hanging out at Social100")],
+  "Carousel": [rc("carousel", "The Boardwalk carousel", "Symphony")],
+  "Five pools": [rc("pool", "In the pool"), sp("pool-deck.jpg", "The main pool deck on our ship", "52620325516")],
+  "Solarium": [rc("solarium", "A Solarium whirlpool at sunset")],
+  "Card room": [rc("card-room", "A card room", "Voyager")],
+  "Art gallery": [rc("art", "Paintings in the art gallery")],
+  "Main dining room": [rc("dining", "Dinner in the main dining room", "Symphony")],
+  "Buffet": [rc("windjammer", "The Windjammer buffet")],
+  "Café Promenade": [rc("cafe-promenade", "Café Promenade", "Harmony"), sp("cafe-promenade.jpg", "Café Promenade on our ship", "52657357264")],
+  "Dog House and El Loco Fresh": [rc("el-loco", "Tacos at El Loco Fresh", "Symphony"), sp("el-loco-fresh.jpg", "El Loco Fresh on our ship", "52657589945")]
 };
 function showShipPop(a) {
   if (!a) return;
@@ -825,9 +864,10 @@ function showShipPop(a) {
   dlg.innerHTML = `<button class="close" aria-label="Close">✕</button>
     <div class="pophead"><h3>${a.icon} ${esc(a.n)}</h3><p>${esc(a.d)}</p></div>
     <div class="photos ${pics.length === 1 ? "one" : ""}">${pics.map(([f, cap, who, lic, licUrl, page]) =>
-      `<figure><img src="img/ship/${f}" alt="${esc(cap)}"><figcaption>${esc(cap)}<small>Photo: <a href="${page}" target="_blank" rel="noopener">${esc(who)}</a>, <a href="${licUrl}" target="_blank" rel="noopener">${lic}</a></small></figcaption></figure>`).join("")}</div>
-    <div class="popnote">${SHIP_PHOTOS[a.n] ? "Photos taken on Wonder of the Seas, our ship." : "We don't have a photo of this spot yet, so here's our ship, Wonder of the Seas."}</div>`;
+      `<figure><img ${f.startsWith("enc:") ? `data-enc="${f.slice(4)}"` : `src="img/ship/${f}"`} alt="${esc(cap)}"><figcaption>${esc(cap)}<small>Photo: <a href="${page}" target="_blank" rel="noopener">${esc(who)}</a>${lic ? `, <a href="${licUrl}" target="_blank" rel="noopener">${lic}</a>` : ""}</small></figcaption></figure>`).join("")}</div>
+    <div class="popnote">${SHIP_PHOTOS[a.n] ? "Our ship is Wonder of the Seas." : "Here's our ship, Wonder of the Seas."}</div>`;
   dlg.querySelector(".close").onclick = () => dlg.close();
+  fillPrivatePhotos(dlg);
   dlg.showModal();
 }
 AFTER.onboard = () => {
