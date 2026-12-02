@@ -16,7 +16,7 @@
     { icon: "✈️", name: "Get to Miami", ready: true, goal: 800, go: "Take off for Miami" },
     { icon: "🐬", name: "Nassau" }, { icon: "🚢", name: "The ship" }, { icon: "🏖️", name: "CocoCay" }, { icon: "❓", name: "Mystery level" }
   ];
-  const FLIGHT = { secs: 75, bag: 10, storm: -50, quiz: 100, smooth: 200, stops: 5 };
+  const FLIGHT = { secs: 75, bag: 10, storm: -50, quiz: 100, smooth: 200, stops: 5, planeY: 2 / 3 }; // planeY: a third of the way up, clear of a steering thumb
   const CITIES = { IDA: "Idaho Falls", SLC: "Salt Lake City", PHX: "Phoenix", DFW: "Dallas", DEN: "Denver", ATL: "Atlanta", MCO: "Orlando", FLL: "Fort Lauderdale", MIA: "Miami" };
   const PTS = { first: 100, second: 50, later: 25, wrong: -25, bonus: 50, perSecond: 3 };
   const COLORS = ["#FF6B5B", "#1B998B", "#2D9CDB", "#8E7CC3", "#F4A259", "#E56B9F", "#5DA34B", "#0B3954", "#C9A227", "#6B8E9E"];
@@ -604,8 +604,8 @@
       t: 0, paused: false, last: performance.now(), done: false, intro: 3
     };
     sizeCanvas();
-    G.p.x = G.w / 2; G.p.y = G.h * 0.8;
-    begin(() => { const { w, h, oldW, oldH } = sizeCanvas(); [G.p, ...G.objs].forEach(o => { o.x *= w / oldW; o.y *= h / oldH; }); G.p.y = h * 0.8; G.p.tx = null; });
+    G.p.x = G.w / 2; G.p.y = G.h * FLIGHT.planeY;
+    begin(() => { const { w, h, oldW, oldH } = sizeCanvas(); [G.p, ...G.objs].forEach(o => { o.x *= w / oldW; o.y *= h / oldH; }); G.p.y = h * FLIGHT.planeY; G.p.tx = null; });
   }
 
   function updateFlight(dt) {
