@@ -11,8 +11,10 @@ It holds no family details: names come from the decrypted data, so it is safe in
 - Walk up to a cousin to scoop them up, walk them into their family's house.
   +100 first try, +50 second, +25 after; -25 per wrong house (once per house per cousin);
   after 2 misses the right house glows.
-- 5 pop quizzes a game (+50): "which is my brother or sister", "what's my shirt number", and, once
-  `D.profiles` exists, favorites from the Get to Know Us form.
+- 5 pop quizzes a game (+50): family history about Randy and Karen (`gameTrivia` in `private/data.js`,
+  `[question, right, wrong, wrong]`, each asked once a game), "which is my brother or sister", and, once
+  `D.profiles` exists, favorites from the Get to Know Us form. Shirt-number questions were dropped
+  (2026-12-01, Andrew: too hard to remember).
 - Time bonus: 3 points per second under 3:00. A perfect game is about 2,400.
 
 ## Profiles format the game reads

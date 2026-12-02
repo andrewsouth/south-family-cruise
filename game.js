@@ -70,13 +70,17 @@
       const outsiders = shuffle(cousins.filter(o => o.family !== c.family)).slice(0, 2);
       kinds.push({ q: "Which of these is my brother or sister?", right: pick(sibs).label, wrong: outsiders.map(o => o.label), weight: 2 });
     }
-    if (!c.dupName) {
-      const near = shuffle(people.filter(o => o !== c && Math.abs(o.n - c.n) <= 12)).slice(0, 3);
-      if (near.length === 3) kinds.push({ q: "What number is on the back of my T-shirt?", right: `#${c.n}`, wrong: near.map(o => `#${o.n}`), weight: 1 });
+    // Family history about Grandma and Grandpa: D.gameTrivia = [[question, right answer, wrong, wrong(, wrong)], ...].
+    // Each one is asked at most once a game.
+    const fresh = (D.gameTrivia || []).filter(t => t.length >= 3 && !(G && G.usedTrivia.has(t[0])));
+    if (fresh.length) {
+      const t = pick(fresh);
+      kinds.push({ q: t[0], right: t[1], wrong: t.slice(2), weight: 4, trivia: t[0] });
     }
     if (!kinds.length) return null;
     const bag = kinds.flatMap(k => Array(k.weight).fill(k));
     const k = pick(bag);
+    if (k.trivia && G) G.usedTrivia.add(k.trivia);
     return { q: k.q, right: k.right, options: shuffle([k.right, ...k.wrong]) };
   }
 
@@ -181,7 +185,7 @@
       cousins: chosen.map((c, i) => ({ c, x: 0, y: 0, tx: 0, ty: 0, retarget: 0, shy: Math.random() < 0.35, state: "loose", quiz: quizIdx.has(i), misses: 0, tried: new Set(), step: Math.random() * 6, bubble: null })),
       carry: null, houses: [], fx: [], score: 0, right: 0, wrong: 0, quizRight: 0, quizzes: 0,
       t: 0, paused: false, last: performance.now(), done: false, homeCount: 0, total: chosen.length,
-      wrongCooldown: 0, intro: 3
+      wrongCooldown: 0, intro: 3, usedTrivia: new Set()
     };
     layout(true);
     G.onResize = () => layout(false);
@@ -348,7 +352,7 @@
     if (!q) return;
     G.paused = true; G.quizzes++;
     const el = dlg.querySelector("#gQuiz");
-    el.innerHTML = `<div class="rg-card"><p class="rg-kicker">❓ Pop quiz for +${PTS.bonus}</p><p class="rg-q"><b>${esc(c.c.label)}:</b> ${esc(q.q)}</p>
+    el.innerHTML = `<div class="rg-card"><p class="rg-kicker">❓ Pop quiz for +${PTS.bonus}</p><p class="rg-q"><b>${esc(c.c.label)} asks:</b> ${esc(q.q)}</p>
       <div class="rg-opts">${q.options.map(o => `<button>${esc(o)}</button>`).join("")}</div></div>`;
     el.classList.remove("hidden");
     el.querySelectorAll(".rg-opts button").forEach(b => b.onclick = () => {
