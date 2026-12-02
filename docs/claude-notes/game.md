@@ -30,7 +30,10 @@ in `private/data.js`. Fill it from the form's response sheet when answers come i
 - Apps Script code: `tools/leaderboard.gs` (pasted into the sheet's Extensions > Apps Script and deployed as a
   web app: Execute as Me, Anyone can access). GET returns the best score per player; POST saves a game.
 - The web app URL goes in `private/data.js` as `game: { leaderboardUrl: "https://script.google.com/macros/s/.../exec" }`,
-  then encrypt and push. Until then, scores stay on each device and the board says so.
+  then encrypt and push. Without it, scores stay on each device and the board says so.
+- Hooked up 2026-12-01: Apps Script project "Game Leaderboard", deployment "Sun game leaderboard". Editing the
+  script later: use Deploy > Manage deployments > edit > New version, which keeps the same URL (a *new*
+  deployment gets a new URL that would have to go into data.js).
 
 ## Testing locally
 `Roundup._g` exposes the game state on localhost only, so a script can move the player and finish a game.
