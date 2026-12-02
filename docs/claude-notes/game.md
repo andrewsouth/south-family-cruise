@@ -48,8 +48,8 @@ in `private/data.js`. Fill it from the form's response sheet when answers come i
 ## Testing locally
 `Roundup._g` exposes the game state on localhost only, so a script can move the player and finish a game.
 
-- Level 2 and up need the script version with per-level boards (the `Level` column). game.js checks for `levels` in the
-  script's reply and keeps those scores on the device until it's there, so they can't land on the Level 1 board.
+- Per-level boards (the `Level` column) went live 2026-12-01 as deployment version 2. game.js only sends Level 2 and up
+  when the script's reply has `levels`, so those scores can't land on the Level 1 board.
 
 ## Ideas for the next levels
 - 20-second mini-challenges: CocoCay, catch only this cousin's favorite treats; the ship, who's most excited about what.
