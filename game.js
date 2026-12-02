@@ -1,5 +1,6 @@
 /* The Great South Roundup: the Easter egg game behind the sun.
    Level 1: round up the cousins and walk each one home to the right family's house.
+   Level 2: fly to Miami, catching suitcases, dodging storms, and boarding families by their real travel plans (D.travel).
    All names come from the decrypted site data (D.familyNumbers, and D.profiles once the form answers are in),
    so this public file holds no family details. Scores go to a Google Sheet through an Apps Script web app
    (D.game.leaderboardUrl, kept in the encrypted data; the script is tools/leaderboard.gs); without one they stay on this device. */
@@ -9,8 +10,14 @@
   const PER_FAMILY = 2;          // cousins per family in each game
   const BONUS_QUESTIONS = 5;     // pop quizzes per game
   const PAR_SECONDS = 180;       // time bonus counts down from here
-  const UNLOCK_L2 = 1800;        // Level 1 score that unlocks Level 2 (a perfect game is about 2,400)
-  const LEVELS = [["🏠", "Round up the cousins"], ["✈️", "Get to Miami"], ["🚢", "The cruise"]];
+  // goal: the score that unlocks the next level. Only levels marked ready can be played.
+  const LEVELS = [
+    { icon: "🏠", name: "Round up the cousins", ready: true, goal: 1800, go: "Start the roundup" }, // a perfect game is about 2,400
+    { icon: "✈️", name: "Get to Miami", ready: true, goal: 800, go: "Take off for Miami" },
+    { icon: "🐬", name: "Nassau" }, { icon: "🚢", name: "The ship" }, { icon: "🏖️", name: "CocoCay" }, { icon: "❓", name: "Mystery level" }
+  ];
+  const FLIGHT = { secs: 75, bag: 10, storm: -50, quiz: 100, smooth: 200, stops: 5 };
+  const CITIES = { IDA: "Idaho Falls", SLC: "Salt Lake City", PHX: "Phoenix", DFW: "Dallas", DEN: "Denver", ATL: "Atlanta", MCO: "Orlando", FLL: "Fort Lauderdale", MIA: "Miami" };
   const PTS = { first: 100, second: 50, later: 25, wrong: -25, bonus: 50, perSecond: 3 };
   const COLORS = ["#FF6B5B", "#1B998B", "#2D9CDB", "#8E7CC3", "#F4A259", "#E56B9F", "#5DA34B", "#0B3954", "#C9A227", "#6B8E9E"];
   const PLAYER_KEY = "south-cruise-player", LOCAL_SCORES = "south-cruise-game-scores";
@@ -31,7 +38,7 @@
   const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
   const track = (path, title) => { try { window.gc && window.gc({ path, title, event: true }); } catch {} };
 
-  let D, dlg, people, families, cousins, player = null;
+  let D, dlg, people, families, cousins, player = null, level = 1, board = null;
 
   /* ---------- Family data ---------- */
   function buildFamilies() {
@@ -40,7 +47,7 @@
     people.forEach(p => { dup[p.name] = (dup[p.name] || 0) + 1; });
     people.forEach(p => { p.label = dup[p.name] > 1 ? `${p.name} #${p.n}` : p.name; p.dupName = dup[p.name] > 1; });
     // The family's parents are its lowest shirt numbers (one for a single name, two for "A & B").
-    // Everyone else in the family is a cousin. Randy and Karen are Grandma and Grandpa, not a house.
+    // Everyone else in the family is a cousin. Shirts 1 and 2 are Grandpa and Grandma, not a house.
     const byFam = {};
     people.forEach(p => (byFam[p.fam] ||= []).push(p));
     families = []; cousins = [];
@@ -95,44 +102,69 @@
       rows.forEach(r => { if (!top[r.player] || r.score > top[r.player].score) top[r.player] = r; });
       return Object.values(top).sort((a, b) => b.score - a.score);
     },
-    async top() {
-      if (!this.url) return { top: this.best(this.local()).slice(0, 15), games: this.local().length, local: true };
-      const r = await fetch(this.url);
-      return r.json();
+    localBoard() {
+      const levels = {};
+      LEVELS.forEach((_, i) => { const rows = this.local().filter(r => (r.level || 1) === i + 1); levels[i + 1] = { top: this.best(rows).slice(0, 15), games: rows.length, local: true }; });
+      return { levels };
     },
+    async top() { return this.url ? (await fetch(this.url)).json() : this.localBoard(); },
     async submit(entry) {
       const rows = this.local(); rows.push(entry); store.set(LOCAL_SCORES, JSON.stringify(rows.slice(-200)));
-      if (!this.url) return this.top();
+      if (!this.url) return this.localBoard();
+      // A leaderboard script without per-level boards would file Level 2 scores under Level 1, so don't send it any.
+      if (entry.level > 1) { const now = await this.top(); if (!now.levels) return now; }
       const r = await fetch(this.url, { method: "POST", body: JSON.stringify(entry) }); // text/plain: no CORS preflight
       return r.json();
     }
   };
+  function boardFor(data, lvl) {
+    if (!data) return null;
+    if (data.levels) return data.levels[lvl] || { top: [], games: 0 };
+    return lvl === 1 ? data : lb.localBoard().levels[lvl];
+  }
   function boardHTML(data, me) {
     if (!data || !data.top || !data.top.length) return `<p class="rg-muted">No scores yet. Be the first!</p>`;
     const rows = data.top.slice(0, 15).map((r, i) => `<tr class="${r.player === me ? "me" : ""}"><td>${["🥇", "🥈", "🥉"][i] || i + 1}</td><td>${esc(r.player)}</td><td class="num">${Number(r.score).toLocaleString()}</td></tr>`).join("");
     return `<table class="rg-board"><tbody>${rows}</tbody></table>
-      <p class="rg-muted">${data.local ? "Scores on this device only (the family leaderboard isn't hooked up yet)." : `${data.games || 0} games played by the family so far.`}</p>`;
+      <p class="rg-muted">${data.local ? "Scores on this device only (this level isn't on the family leaderboard yet)." : `${data.games || 0} games played by the family so far.`}</p>`;
   }
-  async function fillBoard(el, me) {
-    el.innerHTML = `<p class="rg-muted">Loading the leaderboard...</p>`;
-    try { const d = await lb.top(); el.innerHTML = boardHTML(d, me); return d; }
-    catch { el.innerHTML = `<p class="rg-muted">Couldn't reach the leaderboard right now.</p>`; }
-  }
-  // A player's best score: from this device, or from the family board when it's loaded.
-  function bestFor(label, board) {
-    const mine = lb.local().filter(r => r.player === label).map(r => r.score);
-    const onBoard = ((board && board.top) || []).filter(r => r.player === label).map(r => Number(r.score));
+  // A player's best score on a level: from this device, or from the family board when it's loaded.
+  function bestFor(label, lvl) {
+    const mine = lb.local().filter(r => r.player === label && (r.level || 1) === lvl).map(r => r.score);
+    const onBoard = (boardFor(board, lvl)?.top || []).filter(r => r.player === label).map(r => Number(r.score));
     return Math.max(0, ...mine, ...onBoard);
   }
-  function levelsHTML(best) {
-    const open = best >= UNLOCK_L2;
-    const note = [
-      "Play now",
-      open ? "🔓 Unlocked! Opens soon" : `🔒 Score ${UNLOCK_L2.toLocaleString()} in Level 1 to unlock`,
-      "🔒 Coming soon"
-    ];
-    return `<div class="rg-levels">${LEVELS.map(([icon, name], i) =>
-      `<div class="rg-lv ${i === 0 ? "now" : i === 1 && open ? "open" : "locked"}"><span>Level ${i + 1}</span><b>${icon} ${name}</b><small>${note[i]}</small></div>`).join("")}</div>`;
+  const goalMet = (label, lvl) => !!LEVELS[lvl - 1].goal && bestFor(label, lvl) >= LEVELS[lvl - 1].goal;
+  const canPlay = (label, lvl) => LEVELS[lvl - 1].ready && (lvl === 1 || (!!label && goalMet(label, lvl - 1)));
+  function levelsHTML(label) {
+    return `<div class="rg-levels">${LEVELS.map((L, i) => {
+      const lvl = i + 1, play = canPlay(label, lvl), prev = LEVELS[i - 1];
+      const note = play ? "Play now" : L.ready ? `🔒 Score ${prev.goal.toLocaleString()} in Level ${i} to unlock`
+        : prev.goal && label && goalMet(label, i) ? "🔓 Unlocked! Opens soon" : lvl === LEVELS.length ? "🔒 To be announced" : "🔒 Coming soon";
+      return `<button type="button" data-lvl="${lvl}" ${play ? "" : "disabled"} aria-pressed="${lvl === level}" class="rg-lv ${lvl === level ? "now" : play ? "open" : "locked"}"><span>Level ${lvl}</span><b>${L.icon} ${L.name}</b><small>${note}</small></button>`;
+    }).join("")}</div>`;
+  }
+  function howHTML() {
+    const next = LEVELS[level], goal = LEVELS[level - 1].goal;
+    const tail = `Score <b>${goal.toLocaleString()}</b> to unlock Level ${level + 1}: ${next.name}.`;
+    const head = `<p class="rg-kicker">Level ${level}: ${LEVELS[level - 1].name}</p>`;
+    return level === 1 ? `${head}
+        <p><b>The cousins are loose!</b> Walk up to a cousin to scoop them up, then take them home to the right family's house.</p>
+        <ul>
+          <li>🏠 Right house first try: <b>+${PTS.first}</b> (then +${PTS.second})</li>
+          <li>🚪 Wrong house: <b>${PTS.wrong}</b></li>
+          <li>❓ Pop quiz right: <b>+${PTS.bonus}</b></li>
+          <li>⏱ Finish fast for a time bonus</li>
+        </ul>
+        <p class="rg-muted">Tap or drag to walk (arrow keys work too). New cousins every game. ${tail}</p>` : `${head}
+        <p><b>Everybody aboard!</b> Fly the family plane to Miami and stop to pick up families on the way.</p>
+        <ul>
+          <li>🧳 Catch a suitcase: <b>+${FLIGHT.bag}</b></li>
+          <li>⛈️ Hit a storm: <b>${FLIGHT.storm}</b></li>
+          <li>❓ Boarding question right: <b>+${FLIGHT.quiz}</b></li>
+          <li>😎 No storms at all: <b>+${FLIGHT.smooth}</b> (one or two: +${FLIGHT.smooth / 2})</li>
+        </ul>
+        <p class="rg-muted">Drag left and right to steer (arrow keys work too). ${tail}</p>`;
   }
 
   /* ---------- Dialog shell ---------- */
@@ -166,32 +198,33 @@
       <button class="rg-x" data-close aria-label="Close the game">✕</button>
       <div class="rg-title"><span class="rg-sun">☀️</span><h2>The Great South Roundup</h2><p>You found the secret game!</p></div>
       <div id="gLevels"></div>
-      <div class="rg-how">
-        <p class="rg-kicker">Level 1: Round up the cousins</p>
-        <p><b>The cousins are loose!</b> Walk up to a cousin to scoop them up, then take them home to the right family's house.</p>
-        <ul>
-          <li>🏠 Right house first try: <b>+${PTS.first}</b> (then +${PTS.second})</li>
-          <li>🚪 Wrong house: <b>${PTS.wrong}</b></li>
-          <li>❓ Pop quiz right: <b>+${PTS.bonus}</b></li>
-          <li>⏱ Finish fast for a time bonus</li>
-        </ul>
-        <p class="rg-muted">Tap or drag to walk (arrow keys work too). New cousins every game.
-          Score <b>${UNLOCK_L2.toLocaleString()}</b> to unlock Level 2: Get to Miami.</p>
-      </div>
+      <div class="rg-how" id="gHow"></div>
       <label class="rg-who">Who's playing?
         <select id="gWho"><option value="">Pick your name...</option>${opts}</select></label>
-      <button class="rg-go" id="gGo">Start the roundup</button>
-      <h3 class="rg-h3">🏆 Leaderboard</h3>
+      <button class="rg-go" id="gGo"></button>
+      <h3 class="rg-h3" id="gBoardHead"></h3>
       <div id="gBoard"></div>`;
     const who = el.querySelector("#gWho"), go = el.querySelector("#gGo");
-    const sync = () => { go.disabled = !who.value; };
-    let board = null;
-    const levels = () => { const p = people.find(q => q.n === Number(who.value)); el.querySelector("#gLevels").innerHTML = levelsHTML(p ? bestFor(p.label, board) : 0); };
-    who.onchange = () => { store.set(PLAYER_KEY, who.value); sync(); levels(); };
-    sync(); levels();
-    go.onclick = () => { player = people.find(p => p.n === Number(who.value)); if (player) startGame(); };
-    fillBoard(el.querySelector("#gBoard"), player && `${player.label}`).then(d => { board = d; levels(); });
+    const chosen = () => people.find(p => p.n === Number(who.value)) || null;
+    const refresh = () => {
+      player = chosen();
+      const label = player && player.label;
+      if (!canPlay(label, level)) level = 1;
+      go.disabled = !player; go.textContent = LEVELS[level - 1].go;
+      el.querySelector("#gHow").innerHTML = howHTML();
+      el.querySelector("#gLevels").innerHTML = levelsHTML(label);
+      el.querySelector("#gLevels").querySelectorAll("[data-lvl]").forEach(b => b.onclick = () => { level = Number(b.dataset.lvl); refresh(); });
+      const box = el.querySelector("#gBoard");
+      el.querySelector("#gBoardHead").textContent = `🏆 Level ${level} leaderboard`;
+      box.innerHTML = board ? boardHTML(boardFor(board, level), label) : `<p class="rg-muted">${boardErr ? "Couldn't reach the leaderboard right now." : "Loading the leaderboard..."}</p>`;
+    };
+    let boardErr = false;
+    who.onchange = () => { store.set(PLAYER_KEY, who.value); refresh(); };
+    go.onclick = () => { if (player) startLevel(); };
+    refresh();
+    lb.top().then(d => { board = d; }).catch(() => { boardErr = true; }).then(() => { if (!G) refresh(); });
   }
+  const startLevel = () => (level === 2 ? startFlight() : startGame());
 
   /* ---------- Game ---------- */
   let G = null, raf = 0;
@@ -203,7 +236,7 @@
     const quizIdx = new Set(shuffle(chosen.map((_, i) => i)).slice(0, BONUS_QUESTIONS));
     const canvas = dlg.querySelector("#gCanvas");
     G = {
-      canvas, ctx: canvas.getContext("2d"), w: 0, h: 0, s: 1,
+      lvl: 1, canvas, ctx: canvas.getContext("2d"), w: 0, h: 0, s: 1,
       p: { x: 0, y: 0, tx: null, ty: null, dir: 1, step: 0 },
       keys: {}, pointer: false,
       cousins: chosen.map((c, i) => ({ c, x: 0, y: 0, tx: 0, ty: 0, retarget: 0, shy: Math.random() < 0.35, state: "loose", quiz: quizIdx.has(i), misses: 0, tried: new Set(), step: Math.random() * 6, bubble: null })),
@@ -212,7 +245,13 @@
       wrongCooldown: 0, intro: 3, usedTrivia: new Set()
     };
     layout(true);
-    G.onResize = () => layout(false);
+    begin(() => layout(false));
+  }
+
+  // Controls and the frame loop, shared by the levels.
+  function begin(onResize) {
+    const canvas = G.canvas;
+    G.onResize = onResize;
     window.addEventListener("resize", G.onResize);
     G.onKey = e => {
       const k = { ArrowUp: "u", ArrowDown: "d", ArrowLeft: "l", ArrowRight: "r", w: "u", s: "d", a: "l", d: "r", W: "u", S: "d", A: "l", D: "r" }[e.key];
@@ -236,17 +275,22 @@
     if (!G) return;
     window.removeEventListener("resize", G.onResize);
     window.removeEventListener("keydown", G.onKey); window.removeEventListener("keyup", G.onKey);
+    dlg.querySelector("#gQuiz").classList.add("hidden");
     G = null;
   }
 
-  // Houses sit along the long sides of the field: top and bottom rows when wide, left and right columns when tall.
-  function layout(first) {
+  function sizeCanvas() {
     const c = G.canvas, dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = c.clientWidth, h = c.clientHeight;
     const oldW = G.w || w, oldH = G.h || h;
     c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
     G.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     G.w = w; G.h = h; G.s = clamp(Math.min(w, h) / 520, 0.75, 1.3);
+    return { w, h, oldW, oldH };
+  }
+  // Houses sit along the long sides of the field: top and bottom rows when wide, left and right columns when tall.
+  function layout(first) {
+    const { w, h, oldW, oldH } = sizeCanvas();
     const n = families.length, half = Math.ceil(n / 2), gap = 8 * G.s;
     G.houses = families.map((f, i) => {
       const side = i < half ? 0 : 1, k = side ? i - half : i, cnt = side ? n - half : half;
@@ -285,8 +329,9 @@
   function loop(now) {
     if (!G) return;
     const dt = Math.min(0.05, (now - G.last) / 1000); G.last = now;
-    if (!G.paused && !G.done) update(dt);
-    draw();
+    const flying = G.lvl === 2;
+    if (!G.paused && !G.done) (flying ? updateFlight : update)(dt);
+    (flying ? drawFlight : draw)();
     raf = requestAnimationFrame(loop);
   }
 
@@ -383,19 +428,23 @@
 
   function quiz(c) {
     const q = makeQuestion(c.c);
-    if (!q) return;
-    G.paused = true; G.quizzes++;
+    if (q) ask(q, `❓ Pop quiz for +${PTS.bonus}`, PTS.bonus, `<b>${esc(c.c.label)} asks:</b> `);
+  }
+  // Pause and ask a question; right answers add points.
+  function ask(q, kicker, pts, lead = "") {
+    const g = G;
+    g.paused = true; g.quizzes++;
     const el = dlg.querySelector("#gQuiz");
-    el.innerHTML = `<div class="rg-card"><p class="rg-kicker">❓ Pop quiz for +${PTS.bonus}</p><p class="rg-q"><b>${esc(c.c.label)} asks:</b> ${esc(q.q)}</p>
+    el.innerHTML = `<div class="rg-card"><p class="rg-kicker">${kicker}</p><p class="rg-q">${lead}${esc(q.q)}</p>
       <div class="rg-opts">${q.options.map(o => `<button>${esc(o)}</button>`).join("")}</div></div>`;
     el.classList.remove("hidden");
     el.querySelectorAll(".rg-opts button").forEach(b => b.onclick = () => {
       const ok = b.textContent === q.right;
       el.querySelectorAll(".rg-opts button").forEach(x => { x.disabled = true; if (x.textContent === q.right) x.classList.add("right"); });
       if (!ok) b.classList.add("wrong");
-      if (ok) { G.score += PTS.bonus; G.quizRight++; float(G.p.x, G.p.y - 30 * G.s, `+${PTS.bonus}`, "#1B998B"); }
+      if (ok) { g.score += pts; g.quizRight++; float(g.p.x, g.p.y - 30 * g.s, `+${pts}`, "#1B998B"); }
       hud();
-      setTimeout(() => { if (!G) return; el.classList.add("hidden"); G.paused = false; G.last = performance.now(); }, ok ? 700 : 1500);
+      setTimeout(() => { if (G !== g) return; el.classList.add("hidden"); g.paused = false; g.last = performance.now(); }, ok ? 700 : 1500);
     });
   }
 
@@ -410,7 +459,7 @@
   let hudLast = "";
   function hud() {
     if (!G) return;
-    const parts = [`🏠 ${G.homeCount}/${G.total}`, `⭐ ${G.score.toLocaleString()}`, `⏱ ${mmss(G.t)}`], key = parts.join("|");
+    const parts = G.lvl === 2 ? [`🧳 ${G.bags}`, `⭐ ${G.score.toLocaleString()}`, `🛬 ${mmss(Math.max(0, FLIGHT.secs - G.t))}`] : [`🏠 ${G.homeCount}/${G.total}`, `⭐ ${G.score.toLocaleString()}`, `⏱ ${mmss(G.t)}`], key = parts.join("|");
     if (key === hudLast) return;
     hudLast = key;
     ["#gHome", "#gScore", "#gTime"].forEach((id, i) => { dlg.querySelector(id).textContent = parts[i]; });
@@ -433,16 +482,25 @@
     order.forEach(c => drawPerson(c.x, c.y, "#FFFFFF", c.c.sex === "F", c.c.label, c.step, c.dir || 1, false));
     drawPerson(G.p.x, G.p.y, "#FFC857", player.sex === "F", "You", G.p.step, G.p.dir, true);
     order.forEach(c => { if (c.bubble) bubble(c.x, c.y - 44 * s, c.bubble.text); });
+    drawFx();
+    drawIntro("Round up the cousins!");
+  }
+
+  function drawFx() {
+    const { ctx, s } = G;
     G.fx.forEach(f => {
       ctx.globalAlpha = Math.min(1, f.t * 2);
       if (f.kind === "text") { ctx.fillStyle = f.color; ctx.font = `800 ${Math.round(20 * s)}px "DM Sans", sans-serif`; ctx.textAlign = "center"; ctx.fillText(f.text, f.x, f.y); }
       else { ctx.fillStyle = f.color; ctx.fillRect(f.x, f.y, 5 * s, 5 * s); }
       ctx.globalAlpha = 1;
     });
+  }
+  function drawIntro(text) {
+    const { ctx, w, h, s } = G;
     if (G.intro > 0) {
       ctx.save(); ctx.globalAlpha = Math.min(1, G.intro); ctx.textAlign = "center"; ctx.lineWidth = 5; ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.fillStyle = "#0B3954";
       ctx.font = `800 ${Math.round(24 * s)}px "Bricolage Grotesque", Georgia, serif`;
-      ctx.strokeText("Round up the cousins!", w / 2, h / 2 - 40 * s); ctx.fillText("Round up the cousins!", w / 2, h / 2 - 40 * s); ctx.restore();
+      ctx.strokeText(text, w / 2, h / 2 - 40 * s); ctx.fillText(text, w / 2, h / 2 - 40 * s); ctx.restore();
     }
   }
 
@@ -508,38 +566,153 @@
     const c = G.ctx; c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
   }
 
+  /* ---------- Level 2: Get to Miami ---------- */
+  function flightQuestions() {
+    const name = f => (people.find(p => p.n === 1).fam === f.family ? "Grandpa & Grandma" : f.family);
+    const fams = (D.travel || []).filter(f => f.arrive), fly = fams.filter(f => f.arrive.mode === "fly" && f.arrive.from);
+    const city = code => CITIES[code] || code, stops = [], extras = [];
+    const add = (list, place, q, right, wrong, n = 2) => {
+      const w = shuffle([...new Set(wrong)].filter(x => x !== right)).slice(0, n);
+      if (right && w.length === n) list.push({ place, q, right, options: shuffle([right, ...w]) });
+    };
+    // One stop per home airport; only one of the choices starts there.
+    shuffle([...new Set(fly.map(f => f.arrive.from))]).forEach(code => {
+      const here = fly.filter(f => f.arrive.from === code);
+      add(stops, city(code), `Which family's trip starts in ${city(code)}?`, name(pick(here)), fams.filter(f => !here.includes(f)).map(name));
+    });
+    const gp = fly.find(f => f.family === people.find(p => p.n === 1).fam);
+    const same = gp && gp.arrive.flight ? fly.filter(f => f !== gp && f.arrive.flight === gp.arrive.flight) : [];
+    if (same.length) add(extras, "In the air", "Which family lands on the same flight as Grandpa and Grandma?", name(pick(same)), fams.filter(f => f !== gp && !same.includes(f)).map(name));
+    const drive = fams.filter(f => f.arrive.mode === "drive");
+    if (drive.length) add(extras, "On the road", "Which family is driving instead of flying?", name(pick(drive)), fly.map(name));
+    const other = fly.filter(f => f.arrive.to && f.arrive.to !== "MIA");
+    if (other.length) { const f = pick(other); add(extras, city(f.arrive.to), `Who flies into ${city(f.arrive.to)} instead of Miami?`, name(f), fams.filter(o => o.arrive.to !== f.arrive.to).map(name)); }
+    const air = fly.filter(f => f.arrive.airline);
+    if (air.length) { const f = pick(air); add(extras, "In the air", `Which airline is ${name(f)} flying to Florida?`, f.arrive.airline, [...air.map(o => o.arrive.airline), "Southwest", "JetBlue"]); }
+    const list = shuffle(stops).slice(0, FLIGHT.stops - Math.min(2, extras.length));
+    return [...list, ...shuffle(extras).slice(0, FLIGHT.stops - list.length)];
+  }
+
+  function startFlight() {
+    show("gPlay");
+    track("game-start-2", "Started Get to Miami");
+    const canvas = dlg.querySelector("#gCanvas"), qs = flightQuestions();
+    G = {
+      lvl: 2, canvas, ctx: canvas.getContext("2d"), w: 0, h: 0, s: 1, p: { x: 0, y: 0, tx: null, ty: null }, keys: {}, pointer: false,
+      objs: [], stops: qs.map((q, i) => ({ q, at: FLIGHT.secs * (i + 1) / (qs.length + 1), done: false })),
+      fx: [], score: 0, bags: 0, storms: 0, shake: 0, spawn: 0, quizRight: 0, quizzes: 0,
+      t: 0, paused: false, last: performance.now(), done: false, intro: 3
+    };
+    sizeCanvas();
+    G.p.x = G.w / 2; G.p.y = G.h * 0.8;
+    begin(() => { const { w, h, oldW, oldH } = sizeCanvas(); [G.p, ...G.objs].forEach(o => { o.x *= w / oldW; o.y *= h / oldH; }); G.p.y = h * 0.8; G.p.tx = null; });
+  }
+
+  function updateFlight(dt) {
+    const p = G.p, s = G.s, prog = G.t / FLIGHT.secs, R = 20 * s;
+    G.t += dt; G.intro = Math.max(0, G.intro - dt); G.shake = Math.max(0, G.shake - dt);
+    const kx = (G.keys.r ? 1 : 0) - (G.keys.l ? 1 : 0);
+    if (kx) p.x += kx * 380 * s * dt; else if (p.tx != null) p.x += (p.tx - p.x) * Math.min(1, dt * 12);
+    p.x = clamp(p.x, R, G.w - R);
+    G.spawn -= dt;
+    if (G.spawn <= 0 && G.t < FLIGHT.secs - 2.5) {
+      G.spawn = 0.62 - 0.17 * prog;
+      const storm = Math.random() < 0.28 + 0.14 * prog, r = (storm ? 26 : 14) * s;
+      G.objs.push({ storm, r, x: r + Math.random() * (G.w - 2 * r), y: -r });
+    }
+    const vy = G.h / (2.7 - 0.7 * prog);
+    G.objs = G.objs.filter(o => {
+      o.y += vy * dt;
+      if (Math.hypot(o.x - p.x, o.y - p.y) < R + o.r * 0.75) {
+        if (!o.storm) { G.bags++; G.score += FLIGHT.bag; float(o.x, o.y, `+${FLIGHT.bag}`, "#0B3954"); return false; }
+        if (!G.shake) { G.shake = 1.2; G.storms++; G.score += FLIGHT.storm; float(p.x, p.y - 34 * s, `${FLIGHT.storm}`, "#C0392B"); return false; }
+      }
+      return o.y < G.h + o.r;
+    });
+    G.fx = G.fx.filter(f => (f.t -= dt) > 0);
+    G.fx.forEach(f => { f.x += f.vx * dt; f.y += f.vy * dt; });
+    const stop = G.stops.find(x => !x.done && G.t >= x.at);
+    if (stop) { stop.done = true; G.pointer = false; G.keys = {}; G.p.tx = null; ask(stop.q, `🛫 ${esc(stop.q.place)}: +${FLIGHT.quiz}`, FLIGHT.quiz); }
+    hud();
+    if (G.t >= FLIGHT.secs && !G.paused) finishFlight();
+  }
+
+  function drawFlight() {
+    const { ctx, w, h, s, p } = G, prog = clamp(G.t / FLIGHT.secs, 0, 1);
+    // The ground slides by below: farmland, then desert, then the Gulf.
+    const lands = [["#A8DD8C", "#93CF78"], ["#E6CF9C", "#D9BC80"], ["#63C5DA", "#4FB3CB"]], [a, b] = lands[Math.min(2, Math.floor(prog * 3))];
+    ctx.fillStyle = a; ctx.fillRect(0, 0, w, h);
+    const tile = 120 * s, off = (G.t * h / 5) % (tile * 2);
+    ctx.fillStyle = b;
+    for (let y = -2 * tile + off, r = 0; y < h; y += tile, r++) for (let x = (r % 2) * tile; x < w; x += tile * 2) ctx.fillRect(x, y, tile, tile);
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    G.objs.forEach(o => { ctx.font = `${Math.round(o.r * 2)}px sans-serif`; ctx.fillStyle = "#000"; ctx.fillText(o.storm ? "⛈️" : "🧳", o.x, o.y); });
+    ctx.textBaseline = "alphabetic";
+    // The plane, seen from above, nose up.
+    ctx.save();
+    ctx.translate(p.x + (G.shake ? Math.sin(G.t * 50) * 4 * s : 0), p.y); ctx.scale(s, s);
+    ctx.fillStyle = "rgba(0,0,0,.15)"; ctx.beginPath(); ctx.ellipse(10, 14, 26, 8, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#FF6B5B";
+    ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(34, 10); ctx.lineTo(34, 17); ctx.lineTo(0, 9); ctx.lineTo(-34, 17); ctx.lineTo(-34, 10); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, 18); ctx.lineTo(14, 28); ctx.lineTo(14, 32); ctx.lineTo(-14, 32); ctx.lineTo(-14, 28); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(0, 0, 8, 32, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#FFC857"; ctx.fillRect(-8, -2, 16, 4);
+    ctx.fillStyle = "#0B3954"; ctx.beginPath(); ctx.ellipse(0, -21, 5, 4, 0, 0, 7); ctx.fill();
+    ctx.restore();
+    // Trip progress, with a dot for each stop.
+    const x0 = 24, x1 = w - 46, y = 20;
+    ctx.fillStyle = "rgba(255,255,255,.85)"; roundRect(8, 6, w - 16, 28, 14); ctx.fill();
+    ctx.fillStyle = "#EDE3D3"; ctx.fillRect(x0, y - 2, x1 - x0, 4);
+    ctx.fillStyle = "#1B998B"; ctx.fillRect(x0, y - 2, (x1 - x0) * prog, 4);
+    G.stops.forEach(k => { ctx.beginPath(); ctx.arc(x0 + (x1 - x0) * k.at / FLIGHT.secs, y, 5, 0, 7); ctx.fillStyle = k.done ? "#1B998B" : "#FFC857"; ctx.fill(); });
+    ctx.fillStyle = "#0B3954"; ctx.font = `700 11px "DM Sans", sans-serif`; ctx.textAlign = "center"; ctx.fillText("MIA", w - 26, y + 4);
+    drawFx();
+    drawIntro("Next stop: Miami!");
+  }
+
+  function finishFlight() {
+    const bonus = G.storms === 0 ? FLIGHT.smooth : G.storms <= 2 ? FLIGHT.smooth / 2 : 0;
+    results({ total: Math.max(0, G.score + bonus), secs: Math.round(G.t), right: G.bags, wrong: G.storms }, "🌴", "Welcome to Miami!", [
+      ["Suitcases caught", G.bags], ["Storms hit", G.storms], ["Boarding questions", `${G.quizRight}/${G.quizzes}`], ["Smooth flight bonus", `+${bonus}`]]);
+  }
+
   /* ---------- Finish ---------- */
   function finish() {
-    G.done = true;
     const secs = Math.round(G.t), timeBonus = Math.max(0, PAR_SECONDS - secs) * PTS.perSecond;
-    const total = G.score + timeBonus;
-    const entry = { player: player.label, n: player.n, score: total, secs, right: G.right, wrong: G.wrong, quiz: `${G.quizRight}/${G.quizzes}`, v: VERSION, at: new Date().toISOString() };
-    track("game-finish", "Finished the roundup game");
-    const before = bestFor(player.label, null);
-    const unlock = total >= UNLOCK_L2
-      ? `<div class="rg-unlock yes">🔓 ${before >= UNLOCK_L2 ? "Level 2 is unlocked for you." : "You unlocked Level 2: Get to Miami!"} It opens soon.</div>`
-      : `<div class="rg-unlock">🔒 Score ${UNLOCK_L2.toLocaleString()} to unlock Level 2: Get to Miami. You need <b>${(UNLOCK_L2 - total).toLocaleString()}</b> more.</div>`;
+    results({ total: G.score + timeBonus, secs, right: G.right, wrong: G.wrong }, "🎉", "Everybody's home!", [
+      ["Cousins home", G.right], ["Wrong houses", G.wrong], ["Pop quizzes", `${G.quizRight}/${G.quizzes}`], ["Time", `${mmss(secs)} (+${timeBonus} bonus)`]]);
+  }
+
+  function results(r, icon, title, rows) {
+    const g = G, lvl = g.lvl, L = LEVELS[lvl - 1], next = LEVELS[lvl], who = player;
+    g.done = true;
+    const before = goalMet(who.label, lvl), met = before || r.total >= L.goal;
+    const entry = { player: who.label, n: who.n, level: lvl, score: r.total, secs: r.secs, right: r.right, wrong: r.wrong, quiz: `${g.quizRight}/${g.quizzes}`, v: VERSION, at: new Date().toISOString() };
+    track(lvl === 1 ? "game-finish" : `game-finish-${lvl}`, `Finished level ${lvl}`);
+    const saving = lb.submit(entry).then(d => { board = d.levels || d.top ? d : board; return boardHTML(boardFor(d, lvl), who.label); })
+      .catch(() => `<p class="rg-muted">Couldn't reach the leaderboard. Your score is saved on this device.</p>`);
+    const nextName = `Level ${lvl + 1}: ${next.name}`;
+    const unlock = met
+      ? `<div class="rg-unlock yes">🔓 ${before ? `${nextName} is unlocked for you.` : `You unlocked ${nextName}!`}${next.ready ? "" : " It opens soon."}</div>${next.ready ? `<button class="rg-go" id="gNext">Play ${nextName}</button>` : ""}`
+      : `<div class="rg-unlock">🔒 Score ${L.goal.toLocaleString()} to unlock ${nextName}. You need <b>${(L.goal - r.total).toLocaleString()}</b> more.</div>`;
     setTimeout(() => {
+      if (G !== g) return; // the game was closed in the meantime
       stopGame(); show("gDone");
       const el = dlg.querySelector("#gDone");
       el.innerHTML = `
         <button class="rg-x" data-close aria-label="Close the game">✕</button>
-        <div class="rg-title"><span class="rg-sun">🎉</span><h2>Everybody's home!</h2><p>Nice work, ${esc(player.name)}. Next stop: Miami.</p></div>
-        <div class="rg-final"><b>${total.toLocaleString()}</b><span>points</span></div>
-        <ul class="rg-break">
-          <li><span>Cousins home</span><b>${entry.right}</b></li>
-          <li><span>Wrong houses</span><b>${entry.wrong}</b></li>
-          <li><span>Pop quizzes</span><b>${entry.quiz}</b></li>
-          <li><span>Time</span><b>${mmss(secs)} (+${timeBonus} bonus)</b></li>
-        </ul>
+        <div class="rg-title"><span class="rg-sun">${icon}</span><h2>${title}</h2><p>Nice work, ${esc(who.name)}.</p></div>
+        <div class="rg-final"><b>${r.total.toLocaleString()}</b><span>points</span></div>
+        <ul class="rg-break">${rows.map(([k, v]) => `<li><span>${k}</span><b>${v}</b></li>`).join("")}</ul>
         ${unlock}
         <button class="rg-go" id="gAgain">Play again</button>
-        <h3 class="rg-h3">🏆 Leaderboard</h3>
+        <button class="rg-back" id="gMenu">All levels</button>
+        <h3 class="rg-h3">🏆 Level ${lvl} leaderboard</h3>
         <div id="gBoard2"><p class="rg-muted">Saving your score...</p></div>`;
-      el.querySelector("#gAgain").onclick = startGame;
-      const board = el.querySelector("#gBoard2");
-      lb.submit(entry).then(d => { board.innerHTML = boardHTML(d, player.label); })
-        .catch(() => { board.innerHTML = `<p class="rg-muted">Couldn't reach the leaderboard. Your score is saved on this device.</p>`; });
+      el.querySelector("#gAgain").onclick = startLevel;
+      el.querySelector("#gMenu").onclick = intro;
+      if (el.querySelector("#gNext")) el.querySelector("#gNext").onclick = () => { level = lvl + 1; startLevel(); };
+      saving.then(html => { const b = el.querySelector("#gBoard2"); if (b) b.innerHTML = html; });
     }, 900);
   }
 
