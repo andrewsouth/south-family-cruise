@@ -202,7 +202,7 @@
     canvas.onpointerdown = e => { G.pointer = true; canvas.setPointerCapture(e.pointerId); aim(e); };
     canvas.onpointermove = e => { if (G.pointer) aim(e); };
     canvas.onpointerup = canvas.onpointercancel = () => { G.pointer = false; };
-    hud();
+    hudLast = ""; hud();
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(loop);
   }
@@ -217,7 +217,7 @@
 
   // Houses sit along the long sides of the field: top and bottom rows when wide, left and right columns when tall.
   function layout(first) {
-    const c = G.canvas, dpr = window.devicePixelRatio || 1;
+    const c = G.canvas, dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = c.clientWidth, h = c.clientHeight;
     const oldW = G.w || w, oldH = G.h || h;
     c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
@@ -270,20 +270,22 @@
     const p = G.p, s = G.s, speed = 230 * s;
     G.t += dt; G.intro = Math.max(0, G.intro - dt); G.wrongCooldown = Math.max(0, G.wrongCooldown - dt);
     // Player movement: keys, or walk toward the tapped spot.
-    let vx = (G.keys.r ? 1 : 0) - (G.keys.l ? 1 : 0), vy = (G.keys.d ? 1 : 0) - (G.keys.u ? 1 : 0);
+    let vx = (G.keys.r ? 1 : 0) - (G.keys.l ? 1 : 0), vy = (G.keys.d ? 1 : 0) - (G.keys.u ? 1 : 0), boost = 1;
     if (!vx && !vy && p.tx != null) {
       const dx = p.tx - p.x, dy = p.ty - p.y, d = Math.hypot(dx, dy);
-      if (d > 4) { vx = dx / d; vy = dy / d; } else if (!G.pointer) { p.tx = p.ty = null; }
+      if (d > 4) { vx = dx / d; vy = dy / d; boost = clamp(d / (110 * s), 1, 2.2); } else if (!G.pointer) { p.tx = p.ty = null; }
     }
     const m = Math.hypot(vx, vy);
-    if (m) { vx /= m; vy /= m; p.x += vx * speed * dt; p.y += vy * speed * dt; p.step += dt * 12; if (vx) p.dir = Math.sign(vx); }
+    if (m) { vx /= m; vy /= m; p.x += vx * speed * boost * dt; p.y += vy * speed * boost * dt; p.step += dt * 12; if (vx) p.dir = Math.sign(vx); }
     const R = 12 * s;
     p.x = clamp(p.x, R, G.w - R); p.y = clamp(p.y, R * 2, G.h - R);
-    // Houses: bump into them; with a cousin in tow, that's a delivery attempt.
+    // Houses: bump into them. With a cousin in tow, walking straight into a house is a drop-off;
+    // brushing past a corner on the way somewhere else isn't.
     for (const H of G.houses) {
-      if (p.x + R > H.x && p.x - R < H.x + H.w && p.y + R > H.y && p.y - R * 2 < H.y + H.h) {
-        if (G.carry) tryDeliver(H);
-        pushOut(p, H, R);
+      const B = bumpBox(H);
+      if (p.x + R > B.x && p.x - R < B.x + B.w && p.y + R > B.y && p.y - R * 2 < B.y + B.h) {
+        const [ix, iy] = pushOut(p, B, R); // the direction into the house
+        if (G.carry && m && vx * ix + vy * iy > 0.6) tryDeliver(H);
       }
       H.glow = Math.max(0, H.glow - dt);
     }
@@ -315,11 +317,19 @@
     hud();
   }
 
+  // The solid part of a house: its walls plus the middle of the roof, not the empty sky beside the roof's slope.
+  function bumpBox(H) {
+    const roof = Math.min(H.h * 0.32, 34 * G.s), top = H.y + roof * 0.5;
+    return { x: H.x + 4, y: top, w: H.w - 8, h: H.y + H.h - top };
+  }
+
   function pushOut(o, H, R) {
     const l = o.x + R - H.x, r = H.x + H.w - (o.x - R), t = o.y + R - H.y, b = H.y + H.h - (o.y - R * 2);
     const mn = Math.min(l, r, t, b);
     if (mn === l) o.x -= l; else if (mn === r) o.x += r; else if (mn === t) o.y -= t; else o.y += b;
-    o.tx = o.ty = null;
+    // Slide along the wall toward the tapped spot; stop only if that spot is inside the house.
+    if (o.tx != null && o.tx > H.x && o.tx < H.x + H.w && o.ty > H.y && o.ty < H.y + H.h && !G.pointer) o.tx = o.ty = null;
+    return mn === l ? [1, 0] : mn === r ? [-1, 0] : mn === t ? [0, 1] : [0, -1];
   }
 
   function scoop(c) {
@@ -373,11 +383,13 @@
     }
   }
 
+  let hudLast = "";
   function hud() {
     if (!G) return;
-    dlg.querySelector("#gHome").textContent = `🏠 ${G.homeCount}/${G.total}`;
-    dlg.querySelector("#gScore").textContent = `⭐ ${G.score.toLocaleString()}`;
-    dlg.querySelector("#gTime").textContent = `⏱ ${mmss(G.t)}`;
+    const parts = [`🏠 ${G.homeCount}/${G.total}`, `⭐ ${G.score.toLocaleString()}`, `⏱ ${mmss(G.t)}`], key = parts.join("|");
+    if (key === hudLast) return;
+    hudLast = key;
+    ["#gHome", "#gScore", "#gTime"].forEach((id, i) => { dlg.querySelector(id).textContent = parts[i]; });
   }
 
   /* ---------- Drawing ---------- */

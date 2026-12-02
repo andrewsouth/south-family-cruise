@@ -11,6 +11,9 @@ It holds no family details: names come from the decrypted data, so it is safe in
 - Walk up to a cousin to scoop them up, walk them into their family's house.
   +100 first try, +50 second, +25 after; -25 per wrong house (once per house per cousin);
   after 2 misses the right house glows.
+  A drop-off only counts when you walk *into* a house (moving toward it), so brushing past a corner on the
+  way doesn't cost points. The bump area is the visible house, not the sky beside the roof. When you drag,
+  the player speeds up (up to about 2x) to keep up with a finger that's far ahead.
 - 5 pop quizzes a game (+50): family history about Randy and Karen (`gameTrivia` in `private/data.js`,
   `[question, right, wrong, wrong]`, each asked once a game), "which is my brother or sister", and, once
   `D.profiles` exists, favorites from the Get to Know Us form. Shirt-number questions were dropped
