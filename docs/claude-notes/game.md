@@ -20,6 +20,12 @@ It holds no family details: names come from the decrypted data, so it is safe in
   (2026-12-01, Andrew: too hard to remember).
 - Time bonus: 3 points per second under 3:00. A perfect game is about 2,400.
 
+## Levels and unlocking
+The home screen shows a 3-level path: Level 1 Round up the cousins (playable), Level 2 Get to Miami, Level 3 The cruise.
+Level 2 unlocks at **1,800** in Level 1 (`UNLOCK_L2` in game.js; Andrew asked for an unlock score 2026-12-01).
+A player's best comes from their scores on this device and the family board. Level 2 and 3 aren't built yet,
+so unlocked shows "Opens soon".
+
 ## Profiles format the game reads
 `profiles: { <shirt #>: { nick, doing, food, treat, movie, book, music, sport, hobby, place, excited, funFact } }`
 in `private/data.js`. Fill it from the form's response sheet when answers come in; the T-shirt pop-ups

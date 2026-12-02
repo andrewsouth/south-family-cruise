@@ -313,6 +313,18 @@
   .rg-break { list-style: none; padding: 0; background: #fff; border: 1px solid var(--line); border-radius: 14px; }
   .rg-break li { display: flex; justify-content: space-between; padding: .45rem .9rem; border-bottom: 1px solid var(--line); }
   .rg-break li:last-child { border-bottom: 0; }
+  .rg-levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: .45rem; margin-top: 1rem; }
+  .rg-lv { border-radius: 14px; padding: .55rem .5rem; text-align: center; background: #fff; border: 2px solid var(--line); line-height: 1.25; }
+  .rg-lv span { display: block; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .rg-lv b { display: block; font-size: .88rem; color: var(--sea); margin: .15rem 0; }
+  .rg-lv small { display: block; font-size: .72rem; color: var(--muted); }
+  .rg-lv.now { border-color: var(--coral); background: #FFF1EE; }
+  .rg-lv.now small { color: var(--coral); font-weight: 700; }
+  .rg-lv.open { border-color: var(--teal); background: #E6F6F1; }
+  .rg-lv.open small { color: var(--teal); font-weight: 700; }
+  .rg-lv.locked { opacity: .7; border-style: dashed; }
+  .rg-unlock { margin-top: .8rem; padding: .7rem .9rem; border-radius: 14px; background: #fff; border: 2px dashed var(--line); text-align: center; }
+  .rg-unlock.yes { border: 2px solid var(--teal); background: #E6F6F1; color: var(--sea); font-weight: 700; }
   .shippop .pophead { padding: 1.1rem 3.2rem .4rem 1.3rem; }
   .shippop .pophead h3 { color: var(--sea); font-size: 1.3rem; }
   .shippop .pophead p { margin: .3rem 0 0; }

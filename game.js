@@ -9,6 +9,8 @@
   const PER_FAMILY = 2;          // cousins per family in each game
   const BONUS_QUESTIONS = 5;     // pop quizzes per game
   const PAR_SECONDS = 180;       // time bonus counts down from here
+  const UNLOCK_L2 = 1800;        // Level 1 score that unlocks Level 2 (a perfect game is about 2,400)
+  const LEVELS = [["🏠", "Round up the cousins"], ["✈️", "Get to Miami"], ["🚢", "The cruise"]];
   const PTS = { first: 100, second: 50, later: 25, wrong: -25, bonus: 50, perSecond: 3 };
   const COLORS = ["#FF6B5B", "#1B998B", "#2D9CDB", "#8E7CC3", "#F4A259", "#E56B9F", "#5DA34B", "#0B3954", "#C9A227", "#6B8E9E"];
   const PLAYER_KEY = "south-cruise-player", LOCAL_SCORES = "south-cruise-game-scores";
@@ -113,7 +115,24 @@
   }
   async function fillBoard(el, me) {
     el.innerHTML = `<p class="rg-muted">Loading the leaderboard...</p>`;
-    try { el.innerHTML = boardHTML(await lb.top(), me); } catch { el.innerHTML = `<p class="rg-muted">Couldn't reach the leaderboard right now.</p>`; }
+    try { const d = await lb.top(); el.innerHTML = boardHTML(d, me); return d; }
+    catch { el.innerHTML = `<p class="rg-muted">Couldn't reach the leaderboard right now.</p>`; }
+  }
+  // A player's best score: from this device, or from the family board when it's loaded.
+  function bestFor(label, board) {
+    const mine = lb.local().filter(r => r.player === label).map(r => r.score);
+    const onBoard = ((board && board.top) || []).filter(r => r.player === label).map(r => Number(r.score));
+    return Math.max(0, ...mine, ...onBoard);
+  }
+  function levelsHTML(best) {
+    const open = best >= UNLOCK_L2;
+    const note = [
+      "Play now",
+      open ? "🔓 Unlocked! Opens soon" : `🔒 Score ${UNLOCK_L2.toLocaleString()} in Level 1 to unlock`,
+      "🔒 Coming soon"
+    ];
+    return `<div class="rg-levels">${LEVELS.map(([icon, name], i) =>
+      `<div class="rg-lv ${i === 0 ? "now" : i === 1 && open ? "open" : "locked"}"><span>Level ${i + 1}</span><b>${icon} ${name}</b><small>${note[i]}</small></div>`).join("")}</div>`;
   }
 
   /* ---------- Dialog shell ---------- */
@@ -146,7 +165,9 @@
     el.innerHTML = `
       <button class="rg-x" data-close aria-label="Close the game">✕</button>
       <div class="rg-title"><span class="rg-sun">☀️</span><h2>The Great South Roundup</h2><p>You found the secret game!</p></div>
+      <div id="gLevels"></div>
       <div class="rg-how">
+        <p class="rg-kicker">Level 1: Round up the cousins</p>
         <p><b>The cousins are loose!</b> Walk up to a cousin to scoop them up, then take them home to the right family's house.</p>
         <ul>
           <li>🏠 Right house first try: <b>+${PTS.first}</b> (then +${PTS.second})</li>
@@ -154,7 +175,8 @@
           <li>❓ Pop quiz right: <b>+${PTS.bonus}</b></li>
           <li>⏱ Finish fast for a time bonus</li>
         </ul>
-        <p class="rg-muted">Tap or drag to walk (arrow keys work too). New cousins every game.</p>
+        <p class="rg-muted">Tap or drag to walk (arrow keys work too). New cousins every game.
+          Score <b>${UNLOCK_L2.toLocaleString()}</b> to unlock Level 2: Get to Miami.</p>
       </div>
       <label class="rg-who">Who's playing?
         <select id="gWho"><option value="">Pick your name...</option>${opts}</select></label>
@@ -163,10 +185,12 @@
       <div id="gBoard"></div>`;
     const who = el.querySelector("#gWho"), go = el.querySelector("#gGo");
     const sync = () => { go.disabled = !who.value; };
-    who.onchange = () => { store.set(PLAYER_KEY, who.value); sync(); };
-    sync();
+    let board = null;
+    const levels = () => { const p = people.find(q => q.n === Number(who.value)); el.querySelector("#gLevels").innerHTML = levelsHTML(p ? bestFor(p.label, board) : 0); };
+    who.onchange = () => { store.set(PLAYER_KEY, who.value); sync(); levels(); };
+    sync(); levels();
     go.onclick = () => { player = people.find(p => p.n === Number(who.value)); if (player) startGame(); };
-    fillBoard(el.querySelector("#gBoard"), player && `${player.label}`);
+    fillBoard(el.querySelector("#gBoard"), player && `${player.label}`).then(d => { board = d; levels(); });
   }
 
   /* ---------- Game ---------- */
@@ -491,6 +515,10 @@
     const total = G.score + timeBonus;
     const entry = { player: player.label, n: player.n, score: total, secs, right: G.right, wrong: G.wrong, quiz: `${G.quizRight}/${G.quizzes}`, v: VERSION, at: new Date().toISOString() };
     track("game-finish", "Finished the roundup game");
+    const before = bestFor(player.label, null);
+    const unlock = total >= UNLOCK_L2
+      ? `<div class="rg-unlock yes">🔓 ${before >= UNLOCK_L2 ? "Level 2 is unlocked for you." : "You unlocked Level 2: Get to Miami!"} It opens soon.</div>`
+      : `<div class="rg-unlock">🔒 Score ${UNLOCK_L2.toLocaleString()} to unlock Level 2: Get to Miami. You need <b>${(UNLOCK_L2 - total).toLocaleString()}</b> more.</div>`;
     setTimeout(() => {
       stopGame(); show("gDone");
       const el = dlg.querySelector("#gDone");
@@ -504,6 +532,7 @@
           <li><span>Pop quizzes</span><b>${entry.quiz}</b></li>
           <li><span>Time</span><b>${mmss(secs)} (+${timeBonus} bonus)</b></li>
         </ul>
+        ${unlock}
         <button class="rg-go" id="gAgain">Play again</button>
         <h3 class="rg-h3">🏆 Leaderboard</h3>
         <div id="gBoard2"><p class="rg-muted">Saving your score...</p></div>`;
