@@ -1,7 +1,7 @@
 /* The Great South Roundup: the Easter egg game behind the sun.
    Level 1: round up the cousins and walk each one home to the right family's house.
-   Level 2: fly to Miami, catching suitcases, dodging storms, and boarding families by their real travel plans (D.travel).
-   Level 3: a day in Nassau: visit the sights from the Ports page, meet family (their plans from D.nassau), and make the ship by 5:00.
+   Level 2: fly to Miami, catching suitcases, dodging storms, and picking up cousins who ask family questions.
+   Level 3: a day in Nassau: visit the sights from the Ports page, answer Bahamas questions from locals in town, and make the ship by 5:00.
    All names come from the decrypted site data (D.familyNumbers, and D.profiles once the form answers are in),
    so this public file holds no family details. Scores go to a Google Sheet through an Apps Script web app
    (D.game.leaderboardUrl, kept in the encrypted data; the script is tools/leaderboard.gs); without one they stay on this device. */
@@ -18,7 +18,6 @@
     { icon: "🐬", name: "Nassau", ready: true, goal: 1000, go: "Head into Nassau" }, { icon: "🚢", name: "The ship" }, { icon: "🏖️", name: "CocoCay" }, { icon: "❓", name: "Mystery level" }
   ];
   const FLIGHT = { secs: 75, bag: 10, storm: -50, quiz: 100, smooth: 200, stops: 5, planeY: 2 / 3 }; // planeY: a third of the way up, clear of a steering thumb
-  const CITIES = { IDA: "Idaho Falls", SLC: "Salt Lake City", PHX: "Phoenix", DFW: "Dallas", DEN: "Denver", ATL: "Atlanta", MCO: "Orlando", FLL: "Fort Lauderdale", MIA: "Miami" };
   const PTS = { first: 100, second: 50, later: 25, wrong: -25, bonus: 50, perSecond: 3 };
   const COLORS = ["#FF6B5B", "#1B998B", "#2D9CDB", "#8E7CC3", "#F4A259", "#E56B9F", "#5DA34B", "#0B3954", "#C9A227", "#6B8E9E"];
   const PLAYER_KEY = "south-cruise-player", LOCAL_SCORES = "south-cruise-game-scores";
@@ -67,8 +66,9 @@
 
   /* ---------- Pop quiz questions ---------- */
   function profileOf(p) { return (D.profiles && D.profiles[p.n]) || null; }
-  function makeQuestion(c) {
+  function makeQuestion(c, parents = false) {
     const kinds = [];
+    if (parents) kinds.push({ q: "Who are my parents?", right: c.family.fam, wrong: shuffle(families.filter(f => f !== c.family)).slice(0, 2).map(f => f.fam), weight: 3 });
     const prof = profileOf(c);
     if (prof) PROFILE_QS.forEach(([field, q]) => {
       if (!prof[field]) return;
@@ -161,17 +161,17 @@
         <p><b>A day in Nassau!</b> The ship docks at 8:00 am and leaves at 5:00 pm. See as much as you can, then get back aboard.</p>
         <ul>
           <li>📍 Visit a sight: <b>+${NASSAU.sight}</b>, and answer its question for <b>+${NASSAU.quiz}</b> (each visit takes ${NASSAU.visitMin} minutes)</li>
-          <li>👋 Run into family: answer for <b>+${NASSAU.quiz}</b></li>
+          <li>🧭 Meet a local (tour guide, drummer, or pirate!): answer their Bahamas question for <b>+${NASSAU.quiz}</b></li>
           <li>🐚 Shells: <b>+${NASSAU.shell}</b></li>
           <li>🛵 Watch for traffic: <b>${NASSAU.hit}</b> and ${NASSAU.hitMin} minutes lost</li>
           <li>🚢 Back aboard by 5:00: <b>+${NASSAU.onTime}</b>. Miss the ship: <b>${NASSAU.missed}</b>!</li>
         </ul>
         <p class="rg-muted">Tap or drag to walk (arrow keys work too). ${tail}</p>` : `${head}
-        <p><b>Everybody aboard!</b> Fly the family plane to Miami and stop to pick up families on the way.</p>
+        <p><b>Everybody aboard!</b> Fly the family plane to Miami and pick up cousins on the way.</p>
         <ul>
           <li>🧳 Catch a suitcase: <b>+${FLIGHT.bag}</b></li>
           <li>⛈️ Hit a storm: <b>${FLIGHT.storm}</b></li>
-          <li>❓ Boarding question right: <b>+${FLIGHT.quiz}</b></li>
+          <li>❓ Family question right: <b>+${FLIGHT.quiz}</b></li>
           <li>😎 No storms at all: <b>+${FLIGHT.smooth}</b> (one or two: +${FLIGHT.smooth / 2})</li>
         </ul>
         <p class="rg-muted">Drag left and right to steer (arrow keys work too). ${tail}</p>`;
@@ -583,39 +583,13 @@
   }
 
   /* ---------- Level 2: Get to Miami ---------- */
-  function flightQuestions() {
-    const name = f => (people.find(p => p.n === 1).fam === f.family ? "Grandpa & Grandma" : f.family);
-    const fams = (D.travel || []).filter(f => f.arrive), fly = fams.filter(f => f.arrive.mode === "fly" && f.arrive.from);
-    const city = code => CITIES[code] || code, stops = [], extras = [];
-    const add = (list, place, q, right, wrong, n = 2) => {
-      const w = shuffle([...new Set(wrong)].filter(x => x !== right)).slice(0, n);
-      if (right && w.length === n) list.push({ place, q, right, options: shuffle([right, ...w]) });
-    };
-    // One stop per home airport; only one of the choices starts there.
-    shuffle([...new Set(fly.map(f => f.arrive.from))]).forEach(code => {
-      const here = fly.filter(f => f.arrive.from === code);
-      add(stops, city(code), `Which family's trip starts in ${city(code)}?`, name(pick(here)), fams.filter(f => !here.includes(f)).map(name));
-    });
-    const gp = fly.find(f => f.family === people.find(p => p.n === 1).fam);
-    const same = gp && gp.arrive.flight ? fly.filter(f => f !== gp && f.arrive.flight === gp.arrive.flight) : [];
-    if (same.length) add(extras, "In the air", "Which family lands on the same flight as Grandpa and Grandma?", name(pick(same)), fams.filter(f => f !== gp && !same.includes(f)).map(name));
-    const drive = fams.filter(f => f.arrive.mode === "drive");
-    if (drive.length) add(extras, "On the road", "Which family is driving instead of flying?", name(pick(drive)), fly.map(name));
-    const other = fly.filter(f => f.arrive.to && f.arrive.to !== "MIA");
-    if (other.length) { const f = pick(other); add(extras, city(f.arrive.to), `Who flies into ${city(f.arrive.to)} instead of Miami?`, name(f), fams.filter(o => o.arrive.to !== f.arrive.to).map(name)); }
-    const air = fly.filter(f => f.arrive.airline);
-    if (air.length) { const f = pick(air); add(extras, "In the air", `Which airline is ${name(f)} flying to Florida?`, f.arrive.airline, [...air.map(o => o.arrive.airline), "Southwest", "JetBlue"]); }
-    const list = shuffle(stops).slice(0, FLIGHT.stops - Math.min(2, extras.length));
-    return [...list, ...shuffle(extras).slice(0, FLIGHT.stops - list.length)];
-  }
-
   function startFlight() {
     show("gPlay");
     track("game-start-2", "Started Get to Miami");
-    const canvas = dlg.querySelector("#gCanvas"), qs = flightQuestions();
+    const canvas = dlg.querySelector("#gCanvas"), riders = shuffle(cousins);
     G = {
       lvl: 2, canvas, ctx: canvas.getContext("2d"), w: 0, h: 0, s: 1, p: { x: 0, y: 0, tx: null, ty: null }, keys: {}, pointer: false,
-      objs: [], stops: qs.map((q, i) => ({ q, at: FLIGHT.secs * (i + 1) / (qs.length + 1), done: false })),
+      objs: [], stops: riders.slice(0, FLIGHT.stops).map((c, i) => ({ c, at: FLIGHT.secs * (i + 1) / (FLIGHT.stops + 1), done: false })), usedTrivia: new Set(),
       fx: [], score: 0, bags: 0, storms: 0, shake: 0, spawn: 0, quizRight: 0, quizzes: 0,
       t: 0, paused: false, last: performance.now(), done: false, intro: 3
     };
@@ -648,7 +622,11 @@
     G.fx = G.fx.filter(f => (f.t -= dt) > 0);
     G.fx.forEach(f => { f.x += f.vx * dt; f.y += f.vy * dt; });
     const stop = G.stops.find(x => !x.done && G.t >= x.at);
-    if (stop) { stop.done = true; G.pointer = false; G.keys = {}; G.p.tx = null; ask(stop.q, `🛫 ${esc(stop.q.place)}: +${FLIGHT.quiz}`, FLIGHT.quiz); }
+    if (stop) {
+      stop.done = true;
+      const q = makeQuestion(stop.c, true);
+      if (q) { G.pointer = false; G.keys = {}; G.p.tx = null; ask(q, `🛫 Picking up ${esc(stop.c.label)}: +${FLIGHT.quiz}`, FLIGHT.quiz, `<b>${esc(stop.c.label)} asks:</b> `); }
+    }
     hud();
     if (G.t >= FLIGHT.secs && !G.paused) finishFlight();
   }
@@ -689,36 +667,70 @@
   function finishFlight() {
     const bonus = G.storms === 0 ? FLIGHT.smooth : G.storms <= 2 ? FLIGHT.smooth / 2 : 0;
     results({ total: Math.max(0, G.score + bonus), secs: Math.round(G.t), right: G.bags, wrong: G.storms }, "🌴", "Welcome to Miami!", [
-      ["Suitcases caught", G.bags], ["Storms hit", G.storms], ["Boarding questions", `${G.quizRight}/${G.quizzes}`], ["Smooth flight bonus", `+${bonus}`]]);
+      ["Suitcases caught", G.bags], ["Storms hit", G.storms], ["Family questions", `${G.quizRight}/${G.quizzes}`], ["Smooth flight bonus", `+${bonus}`]]);
   }
 
   /* ---------- Level 3: Nassau ---------- */
   // A walking map of downtown Nassau (the sights from the Ports page). x, y are fractions of the map; the ship is at the bottom.
-  // Each sight: [icon, name, x, y, question, right answer, wrong, wrong].
+  // Each sight: [icon, name, x, y, [[question, right answer, wrong, wrong], ...]]; one of its questions is asked each game.
   const SIGHTS = [
-    ["🏰", "Fort Charlotte", 0.2, 0.13, "What can you explore at Fort Charlotte?", "Dungeons and tunnels", "A roller coaster", "A volcano"],
-    ["🪜", "Queen's Staircase", 0.8, 0.13, "How many steps does the Queen's Staircase have?", "66", "100", "365"],
-    ["🏛️", "Government House", 0.5, 0.3, "Whose statue stands on the steps of Government House?", "Christopher Columbus", "Blackbeard the pirate", "George Washington"],
-    ["🐟", "Fish Fry", 0.16, 0.41, "What's a famous snack at the Arawak Cay Fish Fry?", "Conch fritters", "Lobster ice cream", "Coconut pizza"],
-    ["⛪", "Cathedral", 0.82, 0.41, "Christ Church Cathedral was built in...", "1841", "1941", "1641"],
-    ["🩷", "Parliament Square", 0.56, 0.55, "What color are the government buildings on Parliament Square?", "Pink", "Blue", "Green"],
-    ["👜", "Straw Market", 0.28, 0.64, "At the Straw Market, it's normal to...", "Bargain for a better price", "Pay only in Bahamian coins", "Bring your own straw"],
-    ["🏖️", "Junkanoo Beach", 0.12, 0.79, "Junkanoo is a Bahamian...", "Street parade with costumes and drums", "Kind of fish", "Boat race"]
+    ["🏰", "Fort Charlotte", 0.2, 0.13, [
+      ["What can you explore at Fort Charlotte?", "Dungeons and tunnels", "A roller coaster", "A volcano"],
+      ["Fort Charlotte is named after...", "A British queen", "A pirate ship", "A hurricane"]]],
+    ["🪜", "Queen's Staircase", 0.8, 0.13, [
+      ["How many steps does the Queen's Staircase have?", "66", "100", "365"],
+      ["The Queen's Staircase was carved out of...", "Solid limestone", "Coral reef", "Volcanic rock"],
+      ["Which queen is the Queen's Staircase named for?", "Queen Victoria", "Queen Elizabeth", "Queen Isabella"]]],
+    ["🏛️", "Government House", 0.5, 0.3, [
+      ["Whose statue stands on the steps of Government House?", "Christopher Columbus", "Blackbeard the pirate", "George Washington"],
+      ["What color is Government House?", "Pink", "White", "Yellow"]]],
+    ["🐟", "Fish Fry", 0.16, 0.41, [
+      ["What's a famous snack at the Arawak Cay Fish Fry?", "Conch fritters", "Lobster ice cream", "Coconut pizza"],
+      ["A conch (say \"konk\") is a...", "Big sea snail in a shell", "Kind of coconut", "Tropical bird"]]],
+    ["⛪", "Cathedral", 0.82, 0.41, [
+      ["Christ Church Cathedral was built in...", "1841", "1941", "1641"]]],
+    ["🩷", "Parliament Square", 0.56, 0.55, [
+      ["What color are the government buildings on Parliament Square?", "Pink", "Blue", "Green"],
+      ["Whose statue sits in Parliament Square?", "Queen Victoria", "Christopher Columbus", "King Henry VIII"]]],
+    ["👜", "Straw Market", 0.28, 0.64, [
+      ["At the Straw Market, it's normal to...", "Bargain for a better price", "Pay only in Bahamian coins", "Bring your own straw"],
+      ["Straw Market bags and hats are woven from...", "Palm leaves", "Seaweed", "Plastic straws"]]],
+    ["🏖️", "Junkanoo Beach", 0.12, 0.79, [
+      ["Junkanoo is a Bahamian...", "Street parade with costumes and drums", "Kind of fish", "Boat race"],
+      ["When is the big Junkanoo parade?", "Boxing Day and New Year's Day", "The Fourth of July", "Halloween"]]]
   ];
-  const NASSAU = { secs: 70, sight: 100, quiz: 50, shell: 10, shells: 14, onTime: 200, missed: -300, hit: -25, visitMin: 50, hitMin: 30, lanes: [0.22, 0.48, 0.71] };
+  // Bahamas history and fun facts, asked by the guides wandering town: [question, right answer, wrong, wrong].
+  const BAHAMAS = [
+    ["What is the capital of the Bahamas?", "Nassau", "Freeport", "Havana"],
+    ["Nassau is on which island?", "New Providence", "Grand Bahama", "Andros"],
+    ["About how many islands make up the Bahamas?", "700", "12", "50"],
+    ["What year did the Bahamas become independent from Britain?", "1973", "1776", "1902"],
+    ["Who first lived in the Bahamas?", "The Lucayan people", "The Vikings", "The Aztecs"],
+    ["Where did Columbus first land in the Americas in 1492?", "An island in the Bahamas", "Florida", "Mexico"],
+    ["Which famous pirate made Nassau his home base?", "Blackbeard", "Captain Hook", "Long John Silver"],
+    ["Who chased the pirates out of Nassau in 1718?", "Governor Woodes Rogers", "Christopher Columbus", "Queen Victoria"],
+    ["The name Bahamas comes from Spanish words meaning...", "Shallow sea", "Sunny islands", "Pirate cove"],
+    ["What is the national bird of the Bahamas?", "The flamingo", "The bald eagle", "The parrot"],
+    ["What money do Bahamians use?", "The Bahamian dollar (worth the same as a US dollar)", "The euro", "The peso"],
+    ["Which side of the road do people drive on in the Bahamas?", "The left", "The right", "The middle"],
+    ["What language do people speak in the Bahamas?", "English", "Spanish", "French"],
+    ["What are the colors of the Bahamas flag?", "Aquamarine, gold, and black", "Red, white, and blue", "Green, white, and orange"],
+    ["Which Bahamas island has beaches with pink sand?", "Harbour Island", "New Providence", "Andros"],
+    ["Where in the Bahamas can you swim with pigs?", "The Exumas", "Nassau harbor", "CocoCay"],
+    ["Paradise Island, where Atlantis is, used to be called...", "Hog Island", "Treasure Island", "Shark Island"],
+    ["What is the largest island in the Bahamas?", "Andros", "New Providence", "Bimini"],
+    ["The Bahamas islands sit in which ocean?", "The Atlantic", "The Pacific", "The Indian Ocean"],
+    ["What is the national flower of the Bahamas?", "The yellow elder", "The rose", "The tulip"]
+  ];
+  const quizOf = ([q, right, ...wrong]) => ({ q, right, options: shuffle([right, ...wrong]) });
+  const NASSAU = { secs: 70, sight: 100, quiz: 50, shell: 10, shells: 14, guides: 3, onTime: 200, missed: -300, hit: -25, visitMin: 50, hitMin: 30, lanes: [0.22, 0.48, 0.71] };
   const clockMin = () => 8 * 60 + G.t * (9 * 60 / NASSAU.secs) + G.extra; // 8:00 am to 5:00 pm
   const clockText = m => { m = Math.min(17 * 60, Math.floor(m)); const h = Math.floor(m / 60), mm = m % 60; return `${h > 12 ? h - 12 : h}:${String(mm).padStart(2, "0")} ${h >= 12 ? "pm" : "am"}`; };
 
-  // Families with a Nassau plan on the site wander town; bump into one for a question about their plan.
-  function nassauFamilies() {
-    const gpFam = people.find(p => p.n === 1).fam;
-    const plans = (D.nassau || []).filter(([, plan]) => plan), all = [...new Set(plans.map(([, plan]) => plan))];
-    const extra = ["Atlantis water park", "Royal Beach Club", "A food tour", "Fort Charlotte"];
-    return shuffle(plans).slice(0, 2).map(([fam, plan]) => {
-      const wrong = shuffle([...all, ...extra].filter(x => x !== plan)).slice(0, 2);
-      return { fam: fam === gpFam ? "Grandpa & Grandma" : fam, color: (families.find(f => f.fam === fam) || {}).color || "#FFC857",
-        q: { q: `What is the ${fam === gpFam ? "Grandpa & Grandma" : fam} family planning in Nassau?`, right: plan, options: shuffle([plan, ...wrong]) } };
-    });
+  // Locals wandering town; bump into one for a Bahamas question.
+  function nassauGuides() {
+    const who = shuffle([["🧭", "Tour guide", "#1B998B"], ["🥁", "Junkanoo drummer", "#E56B9F"], ["🏴‍☠️", "Pirate", "#1C2B36"], ["🎣", "Fisherman", "#2D9CDB"]]);
+    return shuffle(BAHAMAS).slice(0, NASSAU.guides).map((t, i) => ({ icon: who[i][0], fam: who[i][1], color: who[i][2], q: quizOf(t) }));
   }
 
   function startNassau() {
@@ -727,8 +739,8 @@
     const canvas = dlg.querySelector("#gCanvas");
     G = {
       lvl: 3, canvas, ctx: canvas.getContext("2d"), w: 0, h: 0, s: 1, p: { x: 0, y: 0, tx: null, ty: null, dir: 1, step: 0 }, keys: {}, pointer: false,
-      sights: SIGHTS.map(([icon, name, x, y, q, right, ...wrong]) => ({ icon, name, fx: x, fy: y, visited: false, q: { q, right, options: shuffle([right, ...wrong]) } })),
-      shells: [], cars: [], fams: nassauFamilies().map(f => ({ ...f, x: 0, y: 0, tx: 0, ty: 0, retarget: 0, step: 0, dir: 1, met: false })),
+      sights: SIGHTS.map(([icon, name, x, y, qs]) => ({ icon, name, fx: x, fy: y, visited: false, q: quizOf(pick(qs)) })),
+      shells: [], cars: [], fams: nassauGuides().map(f => ({ ...f, x: 0, y: 0, tx: 0, ty: 0, retarget: 0, step: 0, dir: 1, met: false })),
       fx: [], score: 0, seen: 0, shellCount: 0, hits: 0, hurt: 0, quizRight: 0, quizzes: 0, extra: 0, horn: false, leftShip: false,
       t: 0, paused: false, last: performance.now(), done: false, intro: 3
     };
@@ -784,7 +796,7 @@
       if (Math.hypot(f.x - p.x, f.y - p.y) < R * 2.4) {
         f.met = true; G.pointer = false; p.tx = p.ty = null;
         confetti(f.x, f.y, f.color);
-        ask(f.q, `👋 You ran into ${esc(f.fam)}! +${NASSAU.quiz}`, NASSAU.quiz);
+        ask(f.q, `${f.icon} The ${esc(f.fam)} asks: +${NASSAU.quiz}`, NASSAU.quiz);
       }
     });
     // Sights: walking up to one spends some time there and asks a question about it.
