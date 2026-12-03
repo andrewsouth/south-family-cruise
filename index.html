@@ -8,6 +8,12 @@
 <link rel="icon" type="image/svg+xml" href="brand/rks50-lifering.svg">
 <link rel="icon" type="image/png" sizes="64x64" href="brand/favicon-64.png">
 <link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0B3954">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="RKS 50 Cruise">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -433,6 +439,15 @@
 </script>
 <script data-goatcounter="https://southcruise.goatcounter.com/count" data-goatcounter-settings='{"no_onload": true}' async src="https://gc.zgo.at/count.js" onload="gcReady()"></script>
 <script src="game.js" defer></script>
+<script>
+  // Works without internet once opened online (see sw.js). Each visit also tops up the saved photos.
+  if ("serviceWorker" in navigator) addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js")
+      .then(() => navigator.serviceWorker.ready)
+      .then(r => r.active && r.active.postMessage("save-all"))
+      .catch(() => {});
+  });
+</script>
 </head>
 <body>
 

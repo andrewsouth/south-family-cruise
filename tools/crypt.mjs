@@ -11,6 +11,7 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { webcrypto as crypto } from "node:crypto";
 import vm from "node:vm";
+import { writeOfflineList } from "./offline-list.mjs";
 
 const ITER = 600000;
 const SRC = new URL("../private/data.js", import.meta.url);
@@ -59,6 +60,7 @@ async function encryptPhotos(pk) {
 if (mode === "photos") {
   if (!existsSync(PHOTO_KEY)) { console.error("No private/photo-key.txt yet. Run encrypt (or decrypt) with the password first."); process.exit(1); }
   console.log(`Encrypted ${await encryptPhotos(readFileSync(PHOTO_KEY, "utf8").trim())} new photos into img/enc/`);
+  writeOfflineList();
   process.exit(0);
 }
 
@@ -79,6 +81,7 @@ if (mode === "encrypt") {
   const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await key(salt), new TextEncoder().encode(plain));
   writeFileSync(OUT, JSON.stringify({ v: 1, iter: ITER, salt: b64(salt), iv: b64(iv), ct: b64(ct) }) + "\n");
   console.log(`Encrypted ${plain.length} characters into data.enc.json` + (nPhotos ? `, plus ${nPhotos} photos into img/enc/` : ""));
+  writeOfflineList();
 } else {
   const e = JSON.parse(readFileSync(OUT, "utf8"));
   const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(e.iv) }, await key(unb64(e.salt)), unb64(e.ct));
