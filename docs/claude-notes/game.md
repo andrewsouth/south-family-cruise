@@ -32,6 +32,9 @@ who are my parents, profile favorites). Andrew (2026-12-02): family questions, n
 `D.travel` questions were dropped. A near-perfect autopilot run scored 980.
 
 ## Level 3: Nassau (built 2026-12-02)
+Slowed down 2026-12-03 (Andrew: too fast, they want to explore and collect): the day is now 3 real minutes, sight
+visits 30 minutes, traffic bumps 20 minutes, and shells (+10), coconuts (+15), and pirate coins (+25) keep turning up
+(a new one every 3 seconds, up to 24 on the map). The older numbers below are from the first version.
 A walking map of downtown: the ship docks at 8:00 am and leaves at 5:00 pm (70 real seconds, plus 50 minutes for each
 sight visited and 30 for each traffic bump). Eight sights from the Ports page (`SIGHTS` in game.js: Fort Charlotte,
 Queen's Staircase, Government House, Fish Fry, Cathedral, Parliament Square, Straw Market, Junkanoo Beach), each +100

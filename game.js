@@ -162,7 +162,7 @@
         <ul>
           <li>📍 Visit a sight: <b>+${NASSAU.sight}</b>, and answer its question for <b>+${NASSAU.quiz}</b> (each visit takes ${NASSAU.visitMin} minutes)</li>
           <li>🧭 Meet a local (tour guide, drummer, or pirate!): answer their Bahamas question for <b>+${NASSAU.quiz}</b></li>
-          <li>🐚 Shells: <b>+${NASSAU.shell}</b></li>
+          <li>🐚 Shells <b>+10</b>, 🥥 coconuts <b>+15</b>, 🪙 pirate coins <b>+25</b> (new ones keep turning up)</li>
           <li>🛵 Watch for traffic: <b>${NASSAU.hit}</b> and ${NASSAU.hitMin} minutes lost</li>
           <li>🚢 Back aboard by 5:00: <b>+${NASSAU.onTime}</b>. Miss the ship: <b>${NASSAU.missed}</b>!</li>
         </ul>
@@ -723,7 +723,8 @@
     ["What is the national flower of the Bahamas?", "The yellow elder", "The rose", "The tulip"]
   ];
   const quizOf = ([q, right, ...wrong]) => ({ q, right, options: shuffle([right, ...wrong]) });
-  const NASSAU = { secs: 70, sight: 100, quiz: 50, shell: 10, shells: 14, guides: 3, onTime: 200, missed: -300, hit: -25, visitMin: 50, hitMin: 30, lanes: [0.22, 0.48, 0.71] };
+  // secs: real seconds from 8:00 am to 5:00 pm. finds: things to pick up ([icon, points, how common]); new ones wash up every `refill` seconds.
+  const NASSAU = { secs: 180, sight: 100, quiz: 50, finds: [["🐚", 10, 6], ["🥥", 15, 3], ["🪙", 25, 1]], startFinds: 18, maxFinds: 24, refill: 3, guides: 3, onTime: 200, missed: -300, hit: -25, visitMin: 30, hitMin: 20, lanes: [0.22, 0.48, 0.71] };
   const clockMin = () => 8 * 60 + G.t * (9 * 60 / NASSAU.secs) + G.extra; // 8:00 am to 5:00 pm
   const clockText = m => { m = Math.min(17 * 60, Math.floor(m)); const h = Math.floor(m / 60), mm = m % 60; return `${h > 12 ? h - 12 : h}:${String(mm).padStart(2, "0")} ${h >= 12 ? "pm" : "am"}`; };
 
@@ -752,7 +753,9 @@
     place();
     G.p.x = G.ship.x; G.p.y = G.ship.y - 40 * G.s;
     const town = () => ({ x: (0.08 + Math.random() * 0.84) * G.w, y: (0.08 + Math.random() * 0.74) * G.h });
-    for (let i = 0; i < NASSAU.shells; i++) { const pt = town(); G.shells.push({ fx: pt.x / G.w, fy: pt.y / G.h }); }
+    G.addFind = () => { const pt = town(), k = pick(NASSAU.finds.flatMap(f => Array(f[2]).fill(f))); G.shells.push({ fx: pt.x / G.w, fy: pt.y / G.h, icon: k[0], pts: k[1] }); };
+    for (let i = 0; i < NASSAU.startFinds; i++) G.addFind();
+    G.refill = NASSAU.refill;
     G.fams.forEach(f => { const pt = town(); f.x = pt.x; f.y = pt.y; f.tx = f.x; f.ty = f.y; });
     G.town = town;
     begin(() => { const ow = G.w, oh = G.h; place(); [G.p, ...G.fams, ...G.cars].forEach(o => { o.x *= G.w / ow; o.y *= G.h / oh; if (o.tx != null) { o.tx *= G.w / ow; o.ty *= G.h / oh; } }); });
@@ -781,10 +784,12 @@
       }
       return c.x > -60 * s && c.x < G.w + 60 * s;
     });
-    // Shells.
+    // Shells, coconuts, and pirate coins; more keep turning up.
+    G.refill -= dt;
+    if (G.refill <= 0) { G.refill = NASSAU.refill; if (G.shells.length < NASSAU.maxFinds) G.addFind(); }
     G.shells = G.shells.filter(k => {
       if (Math.hypot(k.fx * G.w - p.x, k.fy * G.h - p.y) > R + 12 * s) return true;
-      G.shellCount++; G.score += NASSAU.shell; float(k.fx * G.w, k.fy * G.h, `+${NASSAU.shell}`, "#0B3954"); return false;
+      G.shellCount++; G.score += k.pts; float(k.fx * G.w, k.fy * G.h, `+${k.pts}`, "#0B3954"); return false;
     });
     // Family members wandering town.
     G.fams.forEach(f => {
@@ -849,7 +854,7 @@
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     // Shells, sights, traffic.
     ctx.font = `${Math.round(18 * s)}px sans-serif`;
-    G.shells.forEach(k => ctx.fillText("🐚", k.fx * w, k.fy * h));
+    G.shells.forEach(k => ctx.fillText(k.icon, k.fx * w, k.fy * h));
     G.sights.forEach(k => {
       ctx.save();
       ctx.fillStyle = k.visited ? "rgba(27,153,139,.9)" : "#fff"; ctx.strokeStyle = "rgba(11,57,84,.3)"; ctx.lineWidth = 1.5;
@@ -873,7 +878,7 @@
   function finishNassau(aboard) {
     const bonus = aboard ? NASSAU.onTime : NASSAU.missed;
     results({ total: Math.max(0, G.score + bonus), secs: Math.round(G.t), right: G.seen, wrong: G.hits, note: aboard ? "" : `Sorry, ${esc(player.name)}. Next time, watch the clock!` }, aboard ? "🚢" : "😱", aboard ? "All aboard!" : "The ship left without you!", [
-      ["Sights seen", `${G.seen}/${SIGHTS.length}`], ["Nassau questions", `${G.quizRight}/${G.quizzes}`], ["Shells", G.shellCount],
+      ["Sights seen", `${G.seen}/${SIGHTS.length}`], ["Nassau questions", `${G.quizRight}/${G.quizzes}`], ["Treasures found", G.shellCount],
       ["Traffic bumps", G.hits], [aboard ? `Back aboard at ${clockText(clockMin())}` : "Missed the ship", aboard ? `+${bonus}` : bonus]]);
   }
 
