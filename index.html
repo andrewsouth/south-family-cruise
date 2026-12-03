@@ -419,6 +419,12 @@
   footer { text-align: center; color: var(--muted); font-size: .9rem; padding: 4rem 16px 3rem; }
   footer .ask { margin: 0 0 .8rem; font-size: 1rem; color: var(--ink); }
   footer .ask a { color: var(--sea); font-weight: 700; }
+  footer .installbtn { border: 0; border-radius: 99px; background: var(--sea); color: #fff; font-weight: 700; padding: .65rem 1.3rem; }
+  footer .installnote { margin: .35rem 0 1rem; font-size: .8rem; }
+  dialog.installpop { width: min(520px, calc(100vw - 32px)); }
+  dialog.installpop ol { margin: 0; padding: .2rem 1.6rem 0 2.8rem; line-height: 1.5; }
+  dialog.installpop li { margin-bottom: .7rem; }
+  dialog.installpop .key { display: inline-block; font-size: .9em; }
   footer .boat { display: block; width: 76px; height: 76px; margin: 0 auto .7rem; }
 
   @media (max-width: 600px) {
@@ -441,6 +447,10 @@
 <script src="game.js" defer></script>
 <script>
   // Works without internet once opened online (see sw.js). Each visit also tops up the saved photos.
+  // Android and desktop Chrome offer a real install prompt; keep it for the footer's "Add to home screen" button.
+  let installPrompt = null;
+  addEventListener("beforeinstallprompt", e => { e.preventDefault(); installPrompt = e; });
+  addEventListener("appinstalled", () => { installPrompt = null; document.getElementById("installBtn")?.remove(); });
   if ("serviceWorker" in navigator) addEventListener("load", () => {
     navigator.serviceWorker.register("sw.js")
       .then(() => navigator.serviceWorker.ready)
@@ -587,8 +597,10 @@ function start(data) {
   $("app").classList.remove("hidden");
   $("footer").innerHTML = `<img class="boat" src="brand/rks50-lifering.svg" alt="RKS 50">
     ${D.contactEmail ? `<p class="ask">Have a question? <a href="mailto:${esc(D.contactEmail)}?subject=${encodeURIComponent("Question about the family cruise")}">Send it here</a>.</p>` : ""}
+    ${isInstalled() ? "" : `<button class="installbtn" id="installBtn">📲 Add to home screen</button><p class="installnote">Works on the ship without internet.</p>`}
     <button class="linkbtn" id="lockBtn">Lock the site on this device</button>`;
   $("lockBtn").onclick = () => { local.del(PW_KEY); location.reload(); };
+  if ($("installBtn")) $("installBtn").onclick = addToHomeScreen;
   window.addEventListener("hashchange", route);
   window.addEventListener("resize", () => { if (location.hash.startsWith("#/schedule")) drawGantt(); });
   // Easter egg: the sun opens The Great South Roundup (game.js). It gives a little wiggle now and then as a hint.
@@ -1019,6 +1031,48 @@ const SHIP_PHOTOS = {
   "Café Promenade": [sp("royal-promenade.jpg", "The Royal Promenade, where Café Promenade is", "52623618052"), sp("cafe-promenade.jpg", "Café Promenade", "52657357264")],
   "Dog House and El Loco Fresh": [sp("el-loco-fresh.jpg", "El Loco Fresh on our ship", "52657589945"), rc("el-loco", "Tacos at El Loco Fresh", "Symphony")]
 };
+/* ---------- Add to home screen ---------- */
+const isInstalled = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+
+async function addToHomeScreen() {
+  if (installPrompt) {          // Android and desktop Chrome: the browser's own install box
+    installPrompt.prompt();
+    const { outcome } = await installPrompt.userChoice;
+    installPrompt = null;
+    if (outcome === "accepted") $("installBtn")?.remove();
+    return;
+  }
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const android = /Android/.test(ua);
+  const share = `<span class="key" aria-label="Share">⬆️</span>`;
+  const steps = ios ? [
+      `Tap the <b>Share</b> button ${share} (at the bottom of the screen in Safari, or by the address bar in Chrome). You may need to tap <b>⋯</b> first.`,
+      `Scroll down and tap <b>Add to Home Screen</b>.`,
+      `Tap <b>Add</b>.`,
+      `Open the site <b>from the new icon</b> and enter the password once. The icon keeps its own copy, separate from Safari.`
+    ] : android ? [
+      `Tap the browser's menu <b>⋮</b> (top right).`,
+      `Tap <b>Add to Home screen</b> or <b>Install app</b>.`,
+      `Open the site from the new icon.`
+    ] : [
+      `In Chrome or Edge, click the install icon at the right end of the address bar, or open the menu <b>⋮</b> and choose <b>Install</b> (or <b>Save and share</b>, then <b>Install page as app</b>).`,
+      `In Safari on a Mac, choose <b>File</b>, then <b>Add to Dock</b>.`,
+      `Best of all, do it on your phone so the site is with you on the ship.`
+    ];
+  let dlg = document.querySelector("dialog.installpop");
+  if (!dlg) {
+    dlg = document.createElement("dialog"); dlg.className = "shippop installpop"; document.body.appendChild(dlg);
+    dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
+  }
+  dlg.innerHTML = `<button class="close" aria-label="Close">✕</button>
+    <div class="pophead"><h3>📲 Add to your home screen</h3><p>Then the site opens like an app, and it works on the ship without internet.</p></div>
+    <ol>${steps.map(t => `<li>${t}</li>`).join("")}</ol>
+    <div class="popnote">Open it with internet once before we sail (and again the night before), so your phone saves the latest version.</div>`;
+  dlg.querySelector(".close").onclick = () => dlg.close();
+  dlg.showModal();
+}
+
 function showShipPop(a) {
   if (!a) return;
   let dlg = document.querySelector("dialog.shippop");
