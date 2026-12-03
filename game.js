@@ -1,6 +1,7 @@
 /* The Great South Roundup: the Easter egg game behind the sun.
    Level 1: round up the cousins and walk each one home to the right family's house.
    Level 2: fly to Miami, catching suitcases, dodging storms, and boarding families by their real travel plans (D.travel).
+   Level 3: a day in Nassau: visit the sights from the Ports page, meet family (their plans from D.nassau), and make the ship by 5:00.
    All names come from the decrypted site data (D.familyNumbers, and D.profiles once the form answers are in),
    so this public file holds no family details. Scores go to a Google Sheet through an Apps Script web app
    (D.game.leaderboardUrl, kept in the encrypted data; the script is tools/leaderboard.gs); without one they stay on this device. */
@@ -14,7 +15,7 @@
   const LEVELS = [
     { icon: "🏠", name: "Round up the cousins", ready: true, goal: 1800, go: "Start the roundup" }, // a perfect game is about 2,400
     { icon: "✈️", name: "Get to Miami", ready: true, goal: 800, go: "Take off for Miami" },
-    { icon: "🐬", name: "Nassau" }, { icon: "🚢", name: "The ship" }, { icon: "🏖️", name: "CocoCay" }, { icon: "❓", name: "Mystery level" }
+    { icon: "🐬", name: "Nassau", ready: true, goal: 1000, go: "Head into Nassau" }, { icon: "🚢", name: "The ship" }, { icon: "🏖️", name: "CocoCay" }, { icon: "❓", name: "Mystery level" }
   ];
   const FLIGHT = { secs: 75, bag: 10, storm: -50, quiz: 100, smooth: 200, stops: 5, planeY: 2 / 3 }; // planeY: a third of the way up, clear of a steering thumb
   const CITIES = { IDA: "Idaho Falls", SLC: "Salt Lake City", PHX: "Phoenix", DFW: "Dallas", DEN: "Denver", ATL: "Atlanta", MCO: "Orlando", FLL: "Fort Lauderdale", MIA: "Miami" };
@@ -156,7 +157,16 @@
           <li>❓ Pop quiz right: <b>+${PTS.bonus}</b></li>
           <li>⏱ Finish fast for a time bonus</li>
         </ul>
-        <p class="rg-muted">Tap or drag to walk (arrow keys work too). New cousins every game. ${tail}</p>` : `${head}
+        <p class="rg-muted">Tap or drag to walk (arrow keys work too). New cousins every game. ${tail}</p>` : level === 3 ? `${head}
+        <p><b>A day in Nassau!</b> The ship docks at 8:00 am and leaves at 5:00 pm. See as much as you can, then get back aboard.</p>
+        <ul>
+          <li>📍 Visit a sight: <b>+${NASSAU.sight}</b>, and answer its question for <b>+${NASSAU.quiz}</b> (each visit takes ${NASSAU.visitMin} minutes)</li>
+          <li>👋 Run into family: answer for <b>+${NASSAU.quiz}</b></li>
+          <li>🐚 Shells: <b>+${NASSAU.shell}</b></li>
+          <li>🛵 Watch for traffic: <b>${NASSAU.hit}</b> and ${NASSAU.hitMin} minutes lost</li>
+          <li>🚢 Back aboard by 5:00: <b>+${NASSAU.onTime}</b>. Miss the ship: <b>${NASSAU.missed}</b>!</li>
+        </ul>
+        <p class="rg-muted">Tap or drag to walk (arrow keys work too). ${tail}</p>` : `${head}
         <p><b>Everybody aboard!</b> Fly the family plane to Miami and stop to pick up families on the way.</p>
         <ul>
           <li>🧳 Catch a suitcase: <b>+${FLIGHT.bag}</b></li>
@@ -224,7 +234,7 @@
     refresh();
     lb.top().then(d => { board = d; }).catch(() => { boardErr = true; }).then(() => { if (!G) refresh(); });
   }
-  const startLevel = () => (level === 2 ? startFlight() : startGame());
+  const startLevel = () => (level === 2 ? startFlight() : level === 3 ? startNassau() : startGame());
 
   /* ---------- Game ---------- */
   let G = null, raf = 0;
@@ -329,25 +339,16 @@
   function loop(now) {
     if (!G) return;
     const dt = Math.min(0.05, (now - G.last) / 1000); G.last = now;
-    const flying = G.lvl === 2;
-    if (!G.paused && !G.done) (flying ? updateFlight : update)(dt);
-    (flying ? drawFlight : draw)();
+    const [step, paint] = [[update, draw], [updateFlight, drawFlight], [updateNassau, drawNassau]][G.lvl - 1];
+    if (!G.paused && !G.done) step(dt);
+    paint();
     raf = requestAnimationFrame(loop);
   }
 
   function update(dt) {
     const p = G.p, s = G.s, speed = 230 * s;
     G.t += dt; G.intro = Math.max(0, G.intro - dt); G.wrongCooldown = Math.max(0, G.wrongCooldown - dt);
-    // Player movement: keys, or walk toward the tapped spot.
-    let vx = (G.keys.r ? 1 : 0) - (G.keys.l ? 1 : 0), vy = (G.keys.d ? 1 : 0) - (G.keys.u ? 1 : 0), boost = 1;
-    if (!vx && !vy && p.tx != null) {
-      const dx = p.tx - p.x, dy = p.ty - p.y, d = Math.hypot(dx, dy);
-      if (d > 4) { vx = dx / d; vy = dy / d; boost = clamp(d / (110 * s), 1, 2.2); } else if (!G.pointer) { p.tx = p.ty = null; }
-    }
-    const m = Math.hypot(vx, vy);
-    if (m) { vx /= m; vy /= m; p.x += vx * speed * boost * dt; p.y += vy * speed * boost * dt; p.step += dt * 12; if (vx) p.dir = Math.sign(vx); }
-    const R = 12 * s;
-    p.x = clamp(p.x, R, G.w - R); p.y = clamp(p.y, R * 2, G.h - R);
+    const [vx, vy, m] = walk(dt), R = 12 * s;
     // Houses: bump into them. With a cousin in tow, walking straight into a house is a drop-off;
     // brushing past a corner on the way somewhere else isn't.
     for (const H of G.houses) {
@@ -384,6 +385,20 @@
     G.fx = G.fx.filter(f => (f.t -= dt) > 0);
     G.fx.forEach(f => { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += (f.g || 0) * dt; });
     hud();
+  }
+
+  // Player movement, shared by the walking levels: keys, or walk toward the tapped spot. Returns the direction and whether moving.
+  function walk(dt) {
+    const p = G.p, s = G.s, speed = 230 * s, R = 12 * s;
+    let vx = (G.keys.r ? 1 : 0) - (G.keys.l ? 1 : 0), vy = (G.keys.d ? 1 : 0) - (G.keys.u ? 1 : 0), boost = 1;
+    if (!vx && !vy && p.tx != null) {
+      const dx = p.tx - p.x, dy = p.ty - p.y, d = Math.hypot(dx, dy);
+      if (d > 4) { vx = dx / d; vy = dy / d; boost = clamp(d / (110 * s), 1, 2.2); } else if (!G.pointer) { p.tx = p.ty = null; }
+    }
+    const m = Math.hypot(vx, vy);
+    if (m) { vx /= m; vy /= m; p.x += vx * speed * boost * dt; p.y += vy * speed * boost * dt; p.step += dt * 12; if (vx) p.dir = Math.sign(vx); }
+    p.x = clamp(p.x, R, G.w - R); p.y = clamp(p.y, R * 2, G.h - R);
+    return [vx, vy, m];
   }
 
   // The solid part of a house: its walls plus the middle of the roof, not the empty sky beside the roof's slope.
@@ -459,7 +474,8 @@
   let hudLast = "";
   function hud() {
     if (!G) return;
-    const parts = G.lvl === 2 ? [`🧳 ${G.bags}`, `⭐ ${G.score.toLocaleString()}`, `🛬 ${mmss(Math.max(0, FLIGHT.secs - G.t))}`] : [`🏠 ${G.homeCount}/${G.total}`, `⭐ ${G.score.toLocaleString()}`, `⏱ ${mmss(G.t)}`], key = parts.join("|");
+    const parts = G.lvl === 2 ? [`🧳 ${G.bags}`, `⭐ ${G.score.toLocaleString()}`, `🛬 ${mmss(Math.max(0, FLIGHT.secs - G.t))}`]
+      : G.lvl === 3 ? [`📍 ${G.seen}/${SIGHTS.length}`, `⭐ ${G.score.toLocaleString()}`, `${clockMin() >= 16 * 60 ? "📣" : "🕗"} ${clockText(clockMin())}`] : [`🏠 ${G.homeCount}/${G.total}`, `⭐ ${G.score.toLocaleString()}`, `⏱ ${mmss(G.t)}`], key = parts.join("|");
     if (key === hudLast) return;
     hudLast = key;
     ["#gHome", "#gScore", "#gTime"].forEach((id, i) => { dlg.querySelector(id).textContent = parts[i]; });
@@ -676,6 +692,179 @@
       ["Suitcases caught", G.bags], ["Storms hit", G.storms], ["Boarding questions", `${G.quizRight}/${G.quizzes}`], ["Smooth flight bonus", `+${bonus}`]]);
   }
 
+  /* ---------- Level 3: Nassau ---------- */
+  // A walking map of downtown Nassau (the sights from the Ports page). x, y are fractions of the map; the ship is at the bottom.
+  // Each sight: [icon, name, x, y, question, right answer, wrong, wrong].
+  const SIGHTS = [
+    ["🏰", "Fort Charlotte", 0.2, 0.13, "What can you explore at Fort Charlotte?", "Dungeons and tunnels", "A roller coaster", "A volcano"],
+    ["🪜", "Queen's Staircase", 0.8, 0.13, "How many steps does the Queen's Staircase have?", "66", "100", "365"],
+    ["🏛️", "Government House", 0.5, 0.3, "Whose statue stands on the steps of Government House?", "Christopher Columbus", "Blackbeard the pirate", "George Washington"],
+    ["🐟", "Fish Fry", 0.16, 0.41, "What's a famous snack at the Arawak Cay Fish Fry?", "Conch fritters", "Lobster ice cream", "Coconut pizza"],
+    ["⛪", "Cathedral", 0.82, 0.41, "Christ Church Cathedral was built in...", "1841", "1941", "1641"],
+    ["🩷", "Parliament Square", 0.56, 0.55, "What color are the government buildings on Parliament Square?", "Pink", "Blue", "Green"],
+    ["👜", "Straw Market", 0.28, 0.64, "At the Straw Market, it's normal to...", "Bargain for a better price", "Pay only in Bahamian coins", "Bring your own straw"],
+    ["🏖️", "Junkanoo Beach", 0.12, 0.79, "Junkanoo is a Bahamian...", "Street parade with costumes and drums", "Kind of fish", "Boat race"]
+  ];
+  const NASSAU = { secs: 70, sight: 100, quiz: 50, shell: 10, shells: 14, onTime: 200, missed: -300, hit: -25, visitMin: 50, hitMin: 30, lanes: [0.22, 0.48, 0.71] };
+  const clockMin = () => 8 * 60 + G.t * (9 * 60 / NASSAU.secs) + G.extra; // 8:00 am to 5:00 pm
+  const clockText = m => { m = Math.min(17 * 60, Math.floor(m)); const h = Math.floor(m / 60), mm = m % 60; return `${h > 12 ? h - 12 : h}:${String(mm).padStart(2, "0")} ${h >= 12 ? "pm" : "am"}`; };
+
+  // Families with a Nassau plan on the site wander town; bump into one for a question about their plan.
+  function nassauFamilies() {
+    const gpFam = people.find(p => p.n === 1).fam;
+    const plans = (D.nassau || []).filter(([, plan]) => plan), all = [...new Set(plans.map(([, plan]) => plan))];
+    const extra = ["Atlantis water park", "Royal Beach Club", "A food tour", "Fort Charlotte"];
+    return shuffle(plans).slice(0, 2).map(([fam, plan]) => {
+      const wrong = shuffle([...all, ...extra].filter(x => x !== plan)).slice(0, 2);
+      return { fam: fam === gpFam ? "Grandpa & Grandma" : fam, color: (families.find(f => f.fam === fam) || {}).color || "#FFC857",
+        q: { q: `What is the ${fam === gpFam ? "Grandpa & Grandma" : fam} family planning in Nassau?`, right: plan, options: shuffle([plan, ...wrong]) } };
+    });
+  }
+
+  function startNassau() {
+    show("gPlay");
+    track("game-start-3", "Started Nassau");
+    const canvas = dlg.querySelector("#gCanvas");
+    G = {
+      lvl: 3, canvas, ctx: canvas.getContext("2d"), w: 0, h: 0, s: 1, p: { x: 0, y: 0, tx: null, ty: null, dir: 1, step: 0 }, keys: {}, pointer: false,
+      sights: SIGHTS.map(([icon, name, x, y, q, right, ...wrong]) => ({ icon, name, fx: x, fy: y, visited: false, q: { q, right, options: shuffle([right, ...wrong]) } })),
+      shells: [], cars: [], fams: nassauFamilies().map(f => ({ ...f, x: 0, y: 0, tx: 0, ty: 0, retarget: 0, step: 0, dir: 1, met: false })),
+      fx: [], score: 0, seen: 0, shellCount: 0, hits: 0, hurt: 0, quizRight: 0, quizzes: 0, extra: 0, horn: false, leftShip: false,
+      t: 0, paused: false, last: performance.now(), done: false, intro: 3
+    };
+    const place = () => {
+      sizeCanvas();
+      G.sights.forEach(k => { k.x = k.fx * G.w; k.y = k.fy * G.h; });
+      G.ship = { x: G.w * 0.6, y: G.h * 0.93 };
+    };
+    place();
+    G.p.x = G.ship.x; G.p.y = G.ship.y - 40 * G.s;
+    const town = () => ({ x: (0.08 + Math.random() * 0.84) * G.w, y: (0.08 + Math.random() * 0.74) * G.h });
+    for (let i = 0; i < NASSAU.shells; i++) { const pt = town(); G.shells.push({ fx: pt.x / G.w, fy: pt.y / G.h }); }
+    G.fams.forEach(f => { const pt = town(); f.x = pt.x; f.y = pt.y; f.tx = f.x; f.ty = f.y; });
+    G.town = town;
+    begin(() => { const ow = G.w, oh = G.h; place(); [G.p, ...G.fams, ...G.cars].forEach(o => { o.x *= G.w / ow; o.y *= G.h / oh; if (o.tx != null) { o.tx *= G.w / ow; o.ty *= G.h / oh; } }); });
+  }
+
+  function updateNassau(dt) {
+    const p = G.p, s = G.s, R = 12 * s;
+    G.t += dt; G.intro = Math.max(0, G.intro - dt); G.hurt = Math.max(0, G.hurt - dt);
+    walk(dt);
+    // Keep out of the harbor: the water starts just below the ship's gangway.
+    p.y = Math.min(p.y, G.h * 0.9);
+    if (Math.hypot(p.x - G.ship.x, p.y - G.ship.y) > 90 * s) G.leftShip = true;
+    // Traffic: scooters and jitneys along the streets.
+    G.spawn = (G.spawn || 0) - dt;
+    if (G.spawn <= 0) {
+      G.spawn = 0.9 + Math.random() * 0.8;
+      const lane = pick(NASSAU.lanes), dir = Math.random() < 0.5 ? 1 : -1, bus = Math.random() < 0.35;
+      G.cars.push({ bus, dir, x: dir > 0 ? -30 * s : G.w + 30 * s, y: lane * G.h, v: (bus ? 110 : 170) * s * (0.85 + Math.random() * 0.3) });
+    }
+    G.cars = G.cars.filter(c => {
+      c.x += c.dir * c.v * dt;
+      if (!G.hurt && Math.abs(c.x - p.x) < (c.bus ? 26 : 16) * s + R && Math.abs(c.y - p.y) < 16 * s) {
+        G.hurt = 1.5; G.hits++; G.score += NASSAU.hit; G.extra += NASSAU.hitMin;
+        p.y += (p.y < c.y ? -1 : 1) * 30 * s; p.tx = p.ty = null; G.pointer = false;
+        float(p.x, p.y - 34 * s, `${NASSAU.hit} · -${NASSAU.hitMin} min`, "#C0392B");
+      }
+      return c.x > -60 * s && c.x < G.w + 60 * s;
+    });
+    // Shells.
+    G.shells = G.shells.filter(k => {
+      if (Math.hypot(k.fx * G.w - p.x, k.fy * G.h - p.y) > R + 12 * s) return true;
+      G.shellCount++; G.score += NASSAU.shell; float(k.fx * G.w, k.fy * G.h, `+${NASSAU.shell}`, "#0B3954"); return false;
+    });
+    // Family members wandering town.
+    G.fams.forEach(f => {
+      if (f.met) return;
+      f.retarget -= dt;
+      if (f.retarget <= 0) { const pt = G.town(); f.tx = pt.x; f.ty = pt.y; f.retarget = 2 + Math.random() * 3; }
+      const ex = f.tx - f.x, ey = f.ty - f.y, ed = Math.hypot(ex, ey);
+      if (ed > 2) { f.x += ex / ed * 40 * s * dt; f.y += ey / ed * 40 * s * dt; f.step += dt * 10; f.dir = Math.sign(ex) || 1; }
+      if (Math.hypot(f.x - p.x, f.y - p.y) < R * 2.4) {
+        f.met = true; G.pointer = false; p.tx = p.ty = null;
+        confetti(f.x, f.y, f.color);
+        ask(f.q, `👋 You ran into ${esc(f.fam)}! +${NASSAU.quiz}`, NASSAU.quiz);
+      }
+    });
+    // Sights: walking up to one spends some time there and asks a question about it.
+    for (const k of G.sights) {
+      if (k.visited || Math.hypot(k.x - p.x, k.y - p.y) > 26 * s) continue;
+      k.visited = true; G.seen++; G.score += NASSAU.sight; G.extra += NASSAU.visitMin;
+      G.pointer = false; p.tx = p.ty = null;
+      float(k.x, k.y - 30 * s, `+${NASSAU.sight}`, "#1B998B"); confetti(k.x, k.y, "#FF6B5B");
+      ask(k.q, `${k.icon} ${esc(k.name)} (${NASSAU.visitMin} minutes here): +${NASSAU.quiz}`, NASSAU.quiz);
+      break;
+    }
+    G.fx = G.fx.filter(f => (f.t -= dt) > 0);
+    G.fx.forEach(f => { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += (f.g || 0) * dt; });
+    const now = clockMin();
+    if (!G.horn && now >= 16 * 60) { G.horn = true; float(G.w / 2, G.h / 2, "📣 All aboard by 5:00!", "#C0392B"); }
+    hud();
+    if (G.paused) return;
+    if (G.leftShip && Math.hypot(p.x - G.ship.x, p.y - G.ship.y) < 46 * s) finishNassau(true);
+    else if (now >= 17 * 60) finishNassau(false);
+  }
+
+  function drawNassau() {
+    const { ctx, w, h, s, p } = G;
+    // Town, streets, then the harbor.
+    ctx.fillStyle = "#F3E3C3"; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#A8DD8C";
+    for (let i = 0; i < 14; i++) { // little parks, placed the same way every frame
+      const fx = (Math.sin(i * 12.9898) * 43758.5453 % 1 + 1) % 1, fy = (Math.sin(i * 78.233) * 12543.123 % 1 + 1) % 1 * 0.8;
+      roundRect(fx * w - 20 * s, fy * h - 14 * s, 40 * s, 28 * s, 8 * s); ctx.fill();
+    }
+    ctx.fillStyle = "#C9C2B4";
+    NASSAU.lanes.forEach(y => ctx.fillRect(0, y * h - 13 * s, w, 26 * s));
+    [0.36, 0.68].forEach(x => ctx.fillRect(x * w - 9 * s, 0, 18 * s, h * 0.86));
+    ctx.strokeStyle = "#FFF8EE"; ctx.lineWidth = 2; ctx.setLineDash([10 * s, 10 * s]);
+    NASSAU.lanes.forEach(y => { ctx.beginPath(); ctx.moveTo(0, y * h); ctx.lineTo(w, y * h); ctx.stroke(); });
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#F7E7B4"; ctx.fillRect(0, h * 0.86, w, h * 0.04);
+    ctx.fillStyle = "#4FB3CB"; ctx.fillRect(0, h * 0.9, w, h * 0.1);
+    // The ship at the pier.
+    const sh = G.ship, late = clockMin() >= 16 * 60;
+    ctx.save();
+    if (late) { ctx.shadowColor = "#FFE08A"; ctx.shadowBlur = 16 + 8 * Math.sin(G.t * 8); }
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(sh.x - 70 * s, sh.y - 10 * s); ctx.lineTo(sh.x + 80 * s, sh.y - 10 * s); ctx.lineTo(sh.x + 62 * s, sh.y + 14 * s); ctx.lineTo(sh.x - 60 * s, sh.y + 14 * s); ctx.closePath(); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#0B3954"; ctx.fillRect(sh.x - 60 * s, sh.y + 6 * s, 122 * s, 5 * s);
+    ctx.fillStyle = "#fff"; roundRect(sh.x - 46 * s, sh.y - 24 * s, 100 * s, 15 * s, 4 * s); ctx.fill();
+    ctx.fillStyle = "#2D9CDB"; for (let i = 0; i < 8; i++) ctx.fillRect(sh.x - 40 * s + i * 12 * s, sh.y - 20 * s, 6 * s, 5 * s);
+    ctx.fillStyle = "#FF6B5B"; ctx.fillRect(sh.x + 34 * s, sh.y - 36 * s, 12 * s, 12 * s);
+    ctx.restore();
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    // Shells, sights, traffic.
+    ctx.font = `${Math.round(18 * s)}px sans-serif`;
+    G.shells.forEach(k => ctx.fillText("🐚", k.fx * w, k.fy * h));
+    G.sights.forEach(k => {
+      ctx.save();
+      ctx.fillStyle = k.visited ? "rgba(27,153,139,.9)" : "#fff"; ctx.strokeStyle = "rgba(11,57,84,.3)"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(k.x, k.y, 20 * s, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.font = `${Math.round(20 * s)}px sans-serif`; ctx.fillStyle = "#000"; ctx.fillText(k.visited ? "✅" : k.icon, k.x, k.y + 1);
+      ctx.font = `700 ${Math.round(11 * s)}px "DM Sans", sans-serif`; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255,.95)"; ctx.fillStyle = "#0B3954";
+      ctx.strokeText(k.name, k.x, k.y + 30 * s); ctx.fillText(k.name, k.x, k.y + 30 * s);
+      ctx.restore();
+    });
+    G.cars.forEach(c => {
+      ctx.save(); ctx.translate(c.x, c.y); if (c.dir > 0) ctx.scale(-1, 1); // the emoji faces left
+      ctx.font = `${Math.round((c.bus ? 34 : 26) * s)}px sans-serif`; ctx.fillText(c.bus ? "🚌" : "🛵", 0, 0); ctx.restore();
+    });
+    ctx.textBaseline = "alphabetic";
+    G.fams.forEach(f => { if (!f.met) drawPerson(f.x, f.y, f.color, false, f.fam, f.step, f.dir, false); });
+    if (!G.hurt || Math.floor(G.t * 10) % 2) drawPerson(p.x, p.y, "#FFC857", player.sex === "F", "You", p.step, p.dir, true);
+    drawFx();
+    drawIntro("See Nassau, back by 5:00!");
+  }
+
+  function finishNassau(aboard) {
+    const bonus = aboard ? NASSAU.onTime : NASSAU.missed;
+    results({ total: Math.max(0, G.score + bonus), secs: Math.round(G.t), right: G.seen, wrong: G.hits, note: aboard ? "" : `Sorry, ${esc(player.name)}. Next time, watch the clock!` }, aboard ? "🚢" : "😱", aboard ? "All aboard!" : "The ship left without you!", [
+      ["Sights seen", `${G.seen}/${SIGHTS.length}`], ["Nassau questions", `${G.quizRight}/${G.quizzes}`], ["Shells", G.shellCount],
+      ["Traffic bumps", G.hits], [aboard ? `Back aboard at ${clockText(clockMin())}` : "Missed the ship", aboard ? `+${bonus}` : bonus]]);
+  }
+
   /* ---------- Finish ---------- */
   function finish() {
     const secs = Math.round(G.t), timeBonus = Math.max(0, PAR_SECONDS - secs) * PTS.perSecond;
@@ -701,7 +890,7 @@
       const el = dlg.querySelector("#gDone");
       el.innerHTML = `
         <button class="rg-x" data-close aria-label="Close the game">✕</button>
-        <div class="rg-title"><span class="rg-sun">${icon}</span><h2>${title}</h2><p>Nice work, ${esc(who.name)}.</p></div>
+        <div class="rg-title"><span class="rg-sun">${icon}</span><h2>${title}</h2><p>${r.note || `Nice work, ${esc(who.name)}.`}</p></div>
         <div class="rg-final"><b>${r.total.toLocaleString()}</b><span>points</span></div>
         <ul class="rg-break">${rows.map(([k, v]) => `<li><span>${k}</span><b>${v}</b></li>`).join("")}</ul>
         ${unlock}

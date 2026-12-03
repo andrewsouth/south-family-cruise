@@ -22,13 +22,22 @@ It holds no family details: names come from the decrypted data, so it is safe in
 
 ## Levels and unlocking
 Order (Andrew, 2026-12-01): 1 Round up the cousins, 2 Get to Miami, 3 Nassau, 4 The ship, 5 CocoCay, 6 to be decided.
-`LEVELS` in game.js holds them; `goal` is the score that unlocks the next one (Level 1: 1,800, Level 2: 800) and
+`LEVELS` in game.js holds them; `goal` is the score that unlocks the next one (Level 1: 1,800, Level 2: 800, Level 3: 1,000) and
 `ready` marks the ones built. A player's best comes from this device and the family board, per level.
 
 ## Level 2: Get to Miami (built 2026-12-01)
 75-second flight: drag to steer, suitcases +10, storms -50, no storms +200 (1 or 2: +100), 5 boarding questions +100
 made from `D.travel` (home airport, same flight as the grandparents, driving, other airports, airline), so they follow
 the travel data. A near-perfect autopilot run scored 980.
+
+## Level 3: Nassau (built 2026-12-02)
+A walking map of downtown: the ship docks at 8:00 am and leaves at 5:00 pm (70 real seconds, plus 50 minutes for each
+sight visited and 30 for each traffic bump). Eight sights from the Ports page (`SIGHTS` in game.js: Fort Charlotte,
+Queen's Staircase, Government House, Fish Fry, Cathedral, Parliament Square, Straw Market, Junkanoo Beach), each +100
+with a question for +50. Two families with a plan in `D.nassau` wander town; bumping into one asks what they're planning
+(+50). Shells +10, scooters and jitneys on three streets -25. Back aboard +200; missing the ship -300. A warning shows
+at 4:00. An autopilot that saw all 8 and met one family scored 1,465 and was back at 2:55 with the old 40-minute
+visits; at 50 minutes, seeing everything ends around 4:00 for a fast player. Goal for Level 4: 1,000.
 
 ## Profiles format the game reads
 `profiles: { <shirt #>: { nick, doing, food, treat, movie, book, music, sport, hobby, place, excited, funFact } }`
