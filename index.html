@@ -454,6 +454,8 @@
       .then(() => navigator.serviceWorker.ready)
       .then(r => r.active && r.active.postMessage("save-all"))
       .catch(() => {});
+    // After a push, the new version takes over mid-visit: ask it to save anything new (like map data) too.
+    navigator.serviceWorker.addEventListener("controllerchange", () => navigator.serviceWorker.controller?.postMessage("save-all"));
   });
 </script>
 </head>
@@ -1195,8 +1197,19 @@ const loadMapLib = () => mapLibP ??= new Promise((ok, fail) => {
   const css = document.createElement("link"); css.rel = "stylesheet"; css.href = MAPLIBRE + ".css"; document.head.appendChild(css);
   const js = document.createElement("script"); js.src = MAPLIBRE + ".js"; js.onload = ok; js.onerror = () => { mapLibP = null; fail(); }; document.head.appendChild(js);
 });
+// Map files go through "saved://" so MapLibre fetches them from the page rather than its own background worker.
+// Safari doesn't send a worker's requests through sw.js, so offline they failed; this also falls back to the saved copy.
+const SAVED = "saved://";
+async function savedFile(params, ctl) {
+  const url = params.url.slice(SAVED.length);
+  let r = null;
+  try { r = await fetch(url, { signal: ctl.signal }); } catch (e) { if (ctl.signal.aborted) throw e; }
+  if (!r || !r.ok) r = (await caches.match(url, { ignoreSearch: true }).catch(() => null)) || r;
+  if (!r || !r.ok) throw new Error("Map file not saved: " + url);
+  return { data: params.type === "json" ? await r.json() : await r.arrayBuffer() };
+}
 const mapStyle = () => mapStyleP ??= fetch("img/maps/style.json").then(r => r.text())
-  .then(t => JSON.parse(t.replaceAll("{base}", new URL("img/maps/", location.href).href)))
+  .then(t => JSON.parse(t.replaceAll("{base}", SAVED + new URL("img/maps/", location.href).href)))
   .catch(e => { mapStyleP = null; throw e; });
 const pinEl = (label, color) => { const d = document.createElement("div"); d.className = "pin"; d.innerHTML = `<span style="background:${color}">${label}</span>`; return d; };
 
@@ -1206,6 +1219,7 @@ async function drawMap(id, pins, ship, fit, key) {
   let style;
   try { [, style] = await Promise.all([loadMapLib(), mapStyle()]); } catch { el.style.display = "none"; return; }
   if (!el.isConnected) return; // moved to another page meanwhile
+  if (!drawMap.ready) { maplibregl.addProtocol("saved", savedFile); drawMap.ready = true; }
   const ll = p => [p[1], p[0]];
   const area = MAP_AREAS[key], [[s, w], [n, e]] = area.box;
   const start = new maplibregl.LngLatBounds(ll(ship), ll(ship)); fit.forEach(p => start.extend(ll(p)));
