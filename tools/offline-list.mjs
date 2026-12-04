@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { join, relative } from "node:path";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const KEEP = /\.(jpe?g|png|webp|svg|bin)$/i;
+const KEEP = /\.(jpe?g|png|webp|svg|bin|pbf|json)$/i;
 const SKIP = /^brand\/(RKS50-logo-ideas|contact-sheet|preview)/;
 
 function walk(dir, out = []) {

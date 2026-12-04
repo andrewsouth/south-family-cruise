@@ -14,6 +14,8 @@ const MEDIA = `media-${VERSION}`;  // photos, icons, fonts, map library
 const CORE_FILES = ["./", "index.html", "game.js", "data.enc.json", "manifest.webmanifest", "offline.json"];
 const CDN = /^https:\/\/(cdnjs\.cloudflare\.com|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
 const WAIT_MS = 4000;
+// Loaded only when a map opens, so save it ahead of time for the ship. Keep in step with MAPLIBRE in index.html.
+const EXTRA = ["https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.js", "https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.css"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CORE).then(c => c.addAll(CORE_FILES)).then(() => self.skipWaiting()));
@@ -38,7 +40,7 @@ function saveAll() {
       if (!res.ok) return;
       const { files } = await res.json();
       const media = await caches.open(MEDIA);
-      const want = new Set(files.map(f => new URL(f, self.registration.scope).href));
+      const want = new Set([...files.map(f => new URL(f, self.registration.scope).href), ...EXTRA]);
       for (const req of await media.keys()) {   // drop photos that were removed from the site
         const u = new URL(req.url);
         if (u.origin === location.origin && !want.has(u.href)) await media.delete(req);

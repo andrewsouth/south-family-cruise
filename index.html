@@ -16,8 +16,6 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
   :root {
@@ -1185,14 +1183,41 @@ const NASSAU_PINS = {
 const nassauNums = () => { let n = 0; const m = {}; [...NASSAU_FREE, ...NASSAU_PAID].forEach(o => { if (NASSAU_PINS[o[1]]) m[o[1]] = ++n; }); return m; };
 const freeTitles = () => new Set(NASSAU_FREE.map(o => o[1]));
 
-const pinIcon = (label, color) => L.divIcon({ className: "pin", html: `<span style="background:${color}">${label}</span>`, iconSize: [28, 28], iconAnchor: [14, 14] });
-function drawMap(id, pins, ship, fit) {
-  const el = $(id); if (!el || !window.L) { if (el) el.style.display = "none"; return; }
-  const map = L.map(el, { scrollWheelZoom: false });
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
-  L.marker(ship, { icon: pinIcon("🚢", "var(--sea)") }).addTo(map).bindPopup("<b>Our ship</b>");
-  pins.forEach(([ll, label, title, color, note]) => L.marker(ll, { icon: pinIcon(label, color) }).addTo(map).bindPopup(`<b>${esc(title)}</b>${note ? `<br>${esc(note)}` : ""}`));
-  map.fitBounds(L.latLngBounds([ship, ...fit]), { padding: [24, 24] });
+// Maps: MapLibre with OpenFreeMap data saved in img/maps/ (tools/map-data.mjs), so they work offline on the ship.
+// Each area's box must match AREAS in tools/map-data.mjs; you can't pan or zoom out past it.
+const MAP_AREAS = {
+  nassau: { box: [[25.040, -77.400], [25.115, -77.250]], maxZoom: 17 },
+  cococay: { box: [[25.795, -77.965], [25.840, -77.910]], maxZoom: 18 }
+};
+const MAPLIBRE = "https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min"; // also saved by sw.js
+let mapLibP = null, mapStyleP = null;
+const loadMapLib = () => mapLibP ??= new Promise((ok, fail) => {
+  const css = document.createElement("link"); css.rel = "stylesheet"; css.href = MAPLIBRE + ".css"; document.head.appendChild(css);
+  const js = document.createElement("script"); js.src = MAPLIBRE + ".js"; js.onload = ok; js.onerror = () => { mapLibP = null; fail(); }; document.head.appendChild(js);
+});
+const mapStyle = () => mapStyleP ??= fetch("img/maps/style.json").then(r => r.text())
+  .then(t => JSON.parse(t.replaceAll("{base}", new URL("img/maps/", location.href).href)))
+  .catch(e => { mapStyleP = null; throw e; });
+const pinEl = (label, color) => { const d = document.createElement("div"); d.className = "pin"; d.innerHTML = `<span style="background:${color}">${label}</span>`; return d; };
+
+// pins: [[lat, lng], label, title, color, note]; ship: [lat, lng]; fit: the [lat, lng] points to frame at first.
+async function drawMap(id, pins, ship, fit, key) {
+  const el = $(id); if (!el) return;
+  let style;
+  try { [, style] = await Promise.all([loadMapLib(), mapStyle()]); } catch { el.style.display = "none"; return; }
+  if (!el.isConnected) return; // moved to another page meanwhile
+  const ll = p => [p[1], p[0]];
+  const area = MAP_AREAS[key], [[s, w], [n, e]] = area.box;
+  const start = new maplibregl.LngLatBounds(ll(ship), ll(ship)); fit.forEach(p => start.extend(ll(p)));
+  const map = new maplibregl.Map({ container: el, style: structuredClone(style), bounds: start, fitBoundsOptions: { padding: 36 },
+    maxBounds: [[w, s], [e, n]], maxZoom: area.maxZoom, scrollZoom: false, dragRotate: false, pitchWithRotate: false, touchPitch: false,
+    attributionControl: { compact: true } });
+  map.touchZoomRotate.disableRotation();
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-left");
+  const add = (p, label, color, html) => new maplibregl.Marker({ element: pinEl(label, color) }).setLngLat(ll(p))
+    .setPopup(new maplibregl.Popup({ offset: 16, closeButton: false }).setHTML(html)).addTo(map);
+  add(ship, "🚢", "var(--sea)", "<b>Our ship</b>");
+  pins.forEach(([p, label, title, color, note]) => add(p, label, color, `<b>${esc(title)}</b>${note ? `<br>${esc(note)}` : ""}`));
 }
 
 const optCardN = (o, num) => optCard(o).replace('<div class="optbody"><h3>', `<div class="optbody"><h3>${num ? `<span class="pinnum ${freeTitles().has(o[1]) ? "free" : "paid"}">${num}</span>` : ""}`);
@@ -1208,7 +1233,7 @@ AFTER.nassau = () => {
   fillPrivatePhotos(document);
   const nums = nassauNums(), free = freeTitles();
   const pins = Object.entries(NASSAU_PINS).filter(([t]) => nums[t]).map(([t, ll]) => [ll, nums[t], t, free.has(t) ? "var(--teal)" : "var(--coral)"]);
-  drawMap("nassauMap", pins, SHIP_NASSAU, pins.filter(p => p[2] !== "Blue Lagoon Island").map(p => p[0]));
+  drawMap("nassauMap", pins, SHIP_NASSAU, pins.filter(p => p[2] !== "Blue Lagoon Island").map(p => p[0]), "nassau");
 };
 
 const COCOCAY_PINS = [
@@ -1229,7 +1254,7 @@ VIEWS.cococay = () => `
     <div class="card mapcard"><div id="cococayMap" class="map"></div>
       <div class="maplegend"><span><i class="free"></i>Free</span><span><i class="paid"></i>Costs extra</span><span>🚢 Where the ship docks</span></div></div>
     <ol class="pinlist">${COCOCAY_PINS.map(([, t, note, k], i) => `<li><span class="pinnum ${k}">${i + 1}</span><b>${esc(t)}</b> ${esc(note)}</li>`).join("")}</ol></section>`;
-AFTER.cococay = () => drawMap("cococayMap", COCOCAY_PINS.map(([ll, t, note, k], i) => [ll, i + 1, t, k === "free" ? "var(--teal)" : "var(--coral)", note]), [25.82222, -77.93650], COCOCAY_PINS.map(p => p[0]));
+AFTER.cococay = () => drawMap("cococayMap", COCOCAY_PINS.map(([ll, t, note, k], i) => [ll, i + 1, t, k === "free" ? "var(--teal)" : "var(--coral)", note]), [25.82222, -77.93650], COCOCAY_PINS.map(p => p[0]), "cococay");
 
 /* ---------- Packing ---------- */
 const PACK_KEY = "south-cruise-packed";
