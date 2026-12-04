@@ -26,9 +26,11 @@ keys. OpenStreetMap's own tile servers refused a one-time download (returned "Ac
 for this. Zoom: Nassau up to 17, CocoCay up to 18 (the zoom 14 data is enlarged); you can't pan or zoom out past each
 area's box (`MAP_AREAS` in index.html, `AREAS` in map-data.mjs; keep them the same). To add a map for a new area,
 add its box to both and rerun map-data.mjs.
-Map files load through a `saved://` address (`savedFile` in index.html), so MapLibre fetches them from the page
-instead of its background worker. Safari (iPhone) doesn't send a worker's requests through sw.js, so the first
-version showed no map offline on Andrew's phone even though Chrome worked. `savedFile` also falls back to the saved copy directly.
+Map files load through a `saved://` address (`savedFile` in index.html): MapLibre fetches them from the page, and if
+that fails it reads the saved copy directly. Added 2026-12-04 after Andrew's iPhone showed no map offline. Tested later in
+the iOS 26.5 simulator: the original way also worked offline, so the likely cause was that his phone hadn't saved the map
+library and data yet (the new sw.js took over mid-visit and its save step didn't finish). The page now asks the new version
+to save everything as soon as it takes over (`controllerchange` in index.html).
 
 ## For the family (timing)
 Each phone has to open the site online once to save it. iPhones keep a separate copy for the home screen icon,
