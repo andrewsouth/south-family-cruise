@@ -2,6 +2,7 @@
    Level 1: round up the cousins and walk each one home to the right family's house.
    Level 2: fly to Miami, catching suitcases, dodging storms, and picking up cousins who ask family questions.
    Level 3: a day in Nassau: visit the sights from the Ports page, answer Bahamas questions from locals in town, and make the ship by 5:00.
+   Level 4: a sea day: cousins play hide-and-seek around Wonder of the Seas; find them and get to family dinner by 5:00.
    All names come from the decrypted site data (D.familyNumbers, and D.profiles once the form answers are in),
    so this public file holds no family details. Scores go to a Google Sheet through an Apps Script web app
    (D.game.leaderboardUrl, kept in the encrypted data; the script is tools/leaderboard.gs); without one they stay on this device. */
@@ -15,7 +16,7 @@
   const LEVELS = [
     { icon: "🏠", name: "Round up the cousins", ready: true, goal: 1800, go: "Start the roundup" }, // a perfect game is about 2,400
     { icon: "✈️", name: "Get to Miami", ready: true, goal: 800, go: "Take off for Miami" },
-    { icon: "🐬", name: "Nassau", ready: true, goal: 1000, go: "Head into Nassau" }, { icon: "🚢", name: "The ship" }, { icon: "🏖️", name: "CocoCay" }, { icon: "❓", name: "Mystery level" }
+    { icon: "🐬", name: "Nassau", ready: true, goal: 1000, go: "Head into Nassau" }, { icon: "🚢", name: "The ship", ready: true, goal: 1200, go: "Explore the ship" }, { icon: "🏖️", name: "CocoCay" }, { icon: "❓", name: "Mystery level" }
   ];
   const FLIGHT = { secs: 75, bag: 10, storm: -50, quiz: 100, smooth: 200, stops: 5, planeY: 2 / 3 }; // planeY: a third of the way up, clear of a steering thumb
   const PTS = { first: 100, second: 50, later: 25, wrong: -25, bonus: 50, perSecond: 3 };
@@ -157,7 +158,16 @@
           <li>❓ Pop quiz right: <b>+${PTS.bonus}</b></li>
           <li>⏱ Finish fast for a time bonus</li>
         </ul>
-        <p class="rg-muted">Tap or drag to walk (arrow keys work too). New cousins every game. ${tail}</p>` : level === 3 ? `${head}
+        <p class="rg-muted">Tap or drag to walk (arrow keys work too). New cousins every game. ${tail}</p>` : level === 4 ? `${head}
+        <p><b>Sea day hide-and-seek!</b> ${SHIP.hiders} cousins are hiding around Wonder of the Seas. Find them all, then meet the family for dinner at 5:00.</p>
+        <ul>
+          <li>🙈 Find a cousin: <b>+${SHIP.found}</b>, and answer their family question for <b>+${SHIP.quiz}</b></li>
+          <li>🔍 Checking a spot takes ${SHIP.lookMin} minutes. Listen for giggles!</li>
+          <li>🍦 Ice cream, cookies, and pizza <b>+10 to +15</b>; cupcakes <b>+25</b></li>
+          <li>🏆 Find everyone: <b>+${SHIP.all}</b></li>
+          <li>🍽️ At the dining room by 5:00: <b>+${SHIP.onTime}</b>. Late: <b>${SHIP.late}</b></li>
+        </ul>
+        <p class="rg-muted">Tap or drag to walk (arrow keys work too). ${tail}</p>` : level === 3 ? `${head}
         <p><b>A day in Nassau!</b> The ship docks at 8:00 am and leaves at 5:00 pm. See as much as you can, then get back aboard.</p>
         <ul>
           <li>📍 Visit a sight: <b>+${NASSAU.sight}</b>, and answer its question for <b>+${NASSAU.quiz}</b> (each visit takes ${NASSAU.visitMin} minutes)</li>
@@ -234,7 +244,7 @@
     refresh();
     lb.top().then(d => { board = d; }).catch(() => { boardErr = true; }).then(() => { if (!G) refresh(); });
   }
-  const startLevel = () => (level === 2 ? startFlight() : level === 3 ? startNassau() : startGame());
+  const startLevel = () => [startGame, startFlight, startNassau, startShip][level - 1]();
 
   /* ---------- Game ---------- */
   let G = null, raf = 0;
@@ -339,7 +349,7 @@
   function loop(now) {
     if (!G) return;
     const dt = Math.min(0.05, (now - G.last) / 1000); G.last = now;
-    const [step, paint] = [[update, draw], [updateFlight, drawFlight], [updateNassau, drawNassau]][G.lvl - 1];
+    const [step, paint] = [[update, draw], [updateFlight, drawFlight], [updateNassau, drawNassau], [updateShip, drawShip]][G.lvl - 1];
     if (!G.paused && !G.done) step(dt);
     paint();
     raf = requestAnimationFrame(loop);
@@ -475,6 +485,7 @@
   function hud() {
     if (!G) return;
     const parts = G.lvl === 2 ? [`🧳 ${G.bags}`, `⭐ ${G.score.toLocaleString()}`, `🛬 ${mmss(Math.max(0, FLIGHT.secs - G.t))}`]
+      : G.lvl === 4 ? [`🙈 ${G.found}/${G.hiders.length}`, `⭐ ${G.score.toLocaleString()}`, `${clockMin() >= 16 * 60 ? "🍽️" : "🕗"} ${clockText(clockMin())}`]
       : G.lvl === 3 ? [`📍 ${G.seen}/${SIGHTS.length}`, `⭐ ${G.score.toLocaleString()}`, `${clockMin() >= 16 * 60 ? "📣" : "🕗"} ${clockText(clockMin())}`] : [`🏠 ${G.homeCount}/${G.total}`, `⭐ ${G.score.toLocaleString()}`, `⏱ ${mmss(G.t)}`], key = parts.join("|");
     if (key === hudLast) return;
     hudLast = key;
@@ -725,7 +736,7 @@
   const quizOf = ([q, right, ...wrong]) => ({ q, right, options: shuffle([right, ...wrong]) });
   // secs: real seconds from 8:00 am to 5:00 pm. finds: things to pick up ([icon, points, how common]); new ones wash up every `refill` seconds.
   const NASSAU = { secs: 180, sight: 100, quiz: 50, finds: [["🐚", 10, 6], ["🥥", 15, 3], ["🪙", 25, 1]], startFinds: 18, maxFinds: 24, refill: 3, guides: 3, onTime: 200, missed: -300, hit: -25, visitMin: 30, hitMin: 20, lanes: [0.22, 0.48, 0.71] };
-  const clockMin = () => 8 * 60 + G.t * (9 * 60 / NASSAU.secs) + G.extra; // 8:00 am to 5:00 pm
+  const clockMin = () => 8 * 60 + G.t * (9 * 60 / G.daySecs) + G.extra; // 8:00 am to 5:00 pm
   const clockText = m => { m = Math.min(17 * 60, Math.floor(m)); const h = Math.floor(m / 60), mm = m % 60; return `${h > 12 ? h - 12 : h}:${String(mm).padStart(2, "0")} ${h >= 12 ? "pm" : "am"}`; };
 
   // Locals wandering town; bump into one for a Bahamas question.
@@ -739,7 +750,7 @@
     track("game-start-3", "Started Nassau");
     const canvas = dlg.querySelector("#gCanvas");
     G = {
-      lvl: 3, canvas, ctx: canvas.getContext("2d"), w: 0, h: 0, s: 1, p: { x: 0, y: 0, tx: null, ty: null, dir: 1, step: 0 }, keys: {}, pointer: false,
+      lvl: 3, daySecs: NASSAU.secs, canvas, ctx: canvas.getContext("2d"), w: 0, h: 0, s: 1, p: { x: 0, y: 0, tx: null, ty: null, dir: 1, step: 0 }, keys: {}, pointer: false,
       sights: SIGHTS.map(([icon, name, x, y, qs]) => ({ icon, name, fx: x, fy: y, visited: false, q: quizOf(pick(qs)) })),
       shells: [], cars: [], fams: nassauGuides().map(f => ({ ...f, x: 0, y: 0, tx: 0, ty: 0, retarget: 0, step: 0, dir: 1, met: false })),
       fx: [], score: 0, seen: 0, shellCount: 0, hits: 0, hurt: 0, quizRight: 0, quizzes: 0, extra: 0, horn: false, leftShip: false,
@@ -880,6 +891,165 @@
     results({ total: Math.max(0, G.score + bonus), secs: Math.round(G.t), right: G.seen, wrong: G.hits, note: aboard ? "" : `Sorry, ${esc(player.name)}. Next time, watch the clock!` }, aboard ? "🚢" : "😱", aboard ? "All aboard!" : "The ship left without you!", [
       ["Sights seen", `${G.seen}/${SIGHTS.length}`], ["Nassau questions", `${G.quizRight}/${G.quizzes}`], ["Treasures found", G.shellCount],
       ["Traffic bumps", G.hits], [aboard ? `Back aboard at ${clockText(clockMin())}` : "Missed the ship", aboard ? `+${bonus}` : bonus]]);
+  }
+
+  /* ---------- Level 4: The ship (sea day hide-and-seek) ---------- */
+  // Spots on Wonder of the Seas (from the Onboard page): [icon, name, x, y, what it is]. x, y are fractions of the deck map; the bow is at the top.
+  // The layout is for fun, not a real deck plan.
+  const SPOTS = [
+    ["🌊", "FlowRider", 0.28, 0.15, "A 40-foot surf simulator!"],
+    ["🛝", "Ultimate Abyss", 0.72, 0.15, "The tallest slide at sea: it drops 10 decks!"],
+    ["🧗", "Rock wall", 0.5, 0.24, "The rock wall is 40 feet tall."],
+    ["🌀", "Waterslides", 0.25, 0.32, "Typhoon and Cyclone race side by side."],
+    ["⛳", "Mini golf", 0.75, 0.32, "Mini golf with an ocean view."],
+    ["🏀", "Sports court", 0.5, 0.41, "Basketball, volleyball, and pickleball."],
+    ["🏊", "Pool deck", 0.25, 0.5, "The ship has five pools!"],
+    ["💦", "Splashaway Bay", 0.75, 0.5, "A splash park with fountains and slides."],
+    ["🪂", "Zip Line", 0.5, 0.58, "The zip line is nine decks above the Boardwalk."],
+    ["🧸", "Adventure Ocean", 0.25, 0.66, "The kids' club: games and crafts all day."],
+    ["⛸️", "Ice rink", 0.75, 0.66, "Ice skating, and an ice show at night."],
+    ["☕", "Café Promenade", 0.5, 0.74, "Open 24 hours, with cinnamon buns!"],
+    ["🃏", "Card room", 0.24, 0.81, "Cards and board games, including Scrabble."],
+    ["🌭", "Dog House", 0.76, 0.81, "Hot dogs on the Boardwalk."],
+    ["🤿", "AquaTheater", 0.28, 0.9, "High divers in the deepest pool at sea."],
+    ["🎠", "Carousel", 0.72, 0.9, "A hand-carved carousel on the Boardwalk."]
+  ];
+  const SHIP = { secs: 180, hiders: 8, found: 100, quiz: 50, all: 200, onTime: 200, late: -200, lookMin: 15,
+    finds: [["🍦", 10, 5], ["🍪", 10, 5], ["🍕", 15, 3], ["🧁", 25, 1]], startFinds: 16, maxFinds: 22, refill: 3, giggle: 5 };
+  const DINING = { x: 0.5, y: 0.96 };
+  const hull = () => ({ m: G.w * 0.05, bow: G.h * 0.1 });
+
+  function startShip() {
+    show("gPlay");
+    track("game-start-4", "Started the ship");
+    const canvas = dlg.querySelector("#gCanvas");
+    const kids = shuffle(families.map(f => pick(f.kids))).slice(0, SHIP.hiders), where = shuffle(SPOTS.map((_, i) => i));
+    G = {
+      lvl: 4, daySecs: SHIP.secs, canvas, ctx: canvas.getContext("2d"), w: 0, h: 0, s: 1, p: { x: 0, y: 0, tx: null, ty: null, dir: 1, step: 0 }, keys: {}, pointer: false,
+      spots: SPOTS.map(([icon, name, x, y, fact]) => ({ icon, name, fx: x, fy: y, fact, checked: false, hider: null, giggle: 0, note: 0 })),
+      hiders: kids.map((c, i) => ({ c, spot: where[i], found: false })),
+      finds: [], fx: [], score: 0, found: 0, foodCount: 0, looks: 0, quizRight: 0, quizzes: 0, extra: 0, horn: false, leftTable: false,
+      t: 0, paused: false, last: performance.now(), done: false, intro: 3, usedTrivia: new Set(), giggleT: 2
+    };
+    G.hiders.forEach(h => { G.spots[h.spot].hider = h; });
+    const place = () => { sizeCanvas(); G.spots.forEach(k => { k.x = k.fx * G.w; k.y = k.fy * G.h; }); G.table = { x: DINING.x * G.w, y: DINING.y * G.h }; };
+    place();
+    G.p.x = G.table.x; G.p.y = G.table.y - 30 * G.s;
+    const deck = () => ({ x: (0.1 + Math.random() * 0.8) * G.w, y: (0.12 + Math.random() * 0.8) * G.h });
+    G.addFind = () => { const pt = deck(), k = pick(SHIP.finds.flatMap(f => Array(f[2]).fill(f))); G.finds.push({ fx: pt.x / G.w, fy: pt.y / G.h, icon: k[0], pts: k[1] }); };
+    for (let i = 0; i < SHIP.startFinds; i++) G.addFind();
+    G.refill = SHIP.refill;
+    begin(() => { const ow = G.w, oh = G.h; place(); G.p.x *= G.w / ow; G.p.y *= G.h / oh; G.p.tx = G.p.ty = null; });
+  }
+
+  function updateShip(dt) {
+    const p = G.p, s = G.s, R = 12 * s, { m, bow } = hull();
+    G.t += dt; G.intro = Math.max(0, G.intro - dt);
+    walk(dt);
+    // Stay on deck: inside the hull, which narrows to a point at the bow.
+    const edge = p.y < bow ? m + (G.w / 2 - m) * (1 - p.y / bow) ** 2 : m;
+    p.x = clamp(p.x, edge + R, G.w - edge - R); p.y = clamp(p.y, G.h * 0.04, G.h * 0.97);
+    if (Math.hypot(p.x - G.table.x, p.y - G.table.y) > 80 * s) G.leftTable = true;
+    // Snacks.
+    G.refill -= dt;
+    if (G.refill <= 0) { G.refill = SHIP.refill; if (G.finds.length < SHIP.maxFinds) G.addFind(); }
+    G.finds = G.finds.filter(k => {
+      if (Math.hypot(k.fx * G.w - p.x, k.fy * G.h - p.y) > R + 12 * s) return true;
+      G.foodCount++; G.score += k.pts; float(k.fx * G.w, k.fy * G.h, `+${k.pts}`, "#0B3954"); return false;
+    });
+    // Every few seconds a hiding cousin giggles.
+    G.giggleT -= dt;
+    if (G.giggleT <= 0) {
+      G.giggleT = SHIP.giggle;
+      const left = G.hiders.filter(h => !h.found);
+      if (left.length) G.spots[pick(left).spot].giggle = 1.6;
+    }
+    G.spots.forEach(k => { k.giggle = Math.max(0, k.giggle - dt); k.note = Math.max(0, k.note - dt); });
+    // Walk up to a spot to look around it.
+    for (const k of G.spots) {
+      if (k.checked || Math.hypot(k.x - p.x, k.y - p.y) > 24 * s) continue;
+      k.checked = true; G.looks++; G.extra += SHIP.lookMin;
+      if (k.hider) {
+        const h = k.hider; h.found = true; G.found++; G.score += SHIP.found;
+        G.pointer = false; p.tx = p.ty = null;
+        float(k.x, k.y - 30 * s, `+${SHIP.found}`, "#1B998B"); confetti(k.x, k.y, h.c.family.color);
+        const q = makeQuestion(h.c, true);
+        if (q) ask(q, `🙈 You found ${esc(h.c.label)}! (${k.icon} ${esc(k.name)}) +${SHIP.quiz}`, SHIP.quiz, `<b>${esc(h.c.label)} asks:</b> `);
+        if (G.found === G.hiders.length) { G.score += SHIP.all; float(G.w / 2, G.h * 0.45, `Found everyone! +${SHIP.all}`, "#1B998B"); }
+      } else k.note = 2.6; // nobody here; show what the spot is
+      break;
+    }
+    G.fx = G.fx.filter(f => (f.t -= dt) > 0);
+    G.fx.forEach(f => { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += (f.g || 0) * dt; });
+    const now = clockMin();
+    if (!G.horn && now >= 16 * 60) { G.horn = true; float(G.w / 2, G.h / 2, "🍽️ Dinner at 5:00!", "#C0392B"); }
+    hud();
+    if (G.paused) return;
+    if (G.leftTable && Math.hypot(p.x - G.table.x, p.y - G.table.y) < 40 * s) finishShip(true);
+    else if (now >= 17 * 60) finishShip(false);
+  }
+
+  function drawShip() {
+    const { ctx, w, h, s, p } = G, { m, bow } = hull();
+    ctx.fillStyle = "#2D7FB8"; ctx.fillRect(0, 0, w, h);
+    // Waves slide past.
+    ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 2;
+    for (let i = 0; i < 12; i++) { const y = ((i * 97 + G.t * 40) % (h + 40)) - 20, x = i % 2 ? w * 0.02 : w * 0.98; ctx.beginPath(); ctx.moveTo(x - 6, y); ctx.lineTo(x + 6, y + 8); ctx.stroke(); }
+    // The deck.
+    ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.moveTo(m - 4, bow); ctx.quadraticCurveTo(m - 4, 0, w / 2, 2); ctx.quadraticCurveTo(w - m + 4, 0, w - m + 4, bow); ctx.lineTo(w - m + 4, h); ctx.lineTo(m - 4, h); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#E9D3A8";
+    ctx.beginPath(); ctx.moveTo(m, bow); ctx.quadraticCurveTo(m, 6, w / 2, 8); ctx.quadraticCurveTo(w - m, 6, w - m, bow); ctx.lineTo(w - m, h); ctx.lineTo(m, h); ctx.closePath(); ctx.fill();
+    // Planks.
+    ctx.strokeStyle = "rgba(150,110,60,.15)"; ctx.lineWidth = 1;
+    for (let x = m + 18 * s; x < w - m; x += 18 * s) { ctx.beginPath(); ctx.moveTo(x, bow * 0.6); ctx.lineTo(x, h); ctx.stroke(); }
+    // Pools, Central Park, and the Boardwalk.
+    ctx.fillStyle = "#63C5DA";
+    [[0.25, 0.5], [0.75, 0.5], [0.28, 0.9]].forEach(([x, y]) => { roundRect(x * w - 34 * s, y * h - 22 * s, 68 * s, 44 * s, 12 * s); ctx.fill(); });
+    ctx.fillStyle = "#A8DD8C"; roundRect(0.38 * w, 0.54 * h, 0.24 * w, 0.08 * h, 10 * s); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.fillRect(m, 0.85 * h, w - 2 * m, 0.15 * h);
+    // The dining room table, where the day ends.
+    const late = clockMin() >= 16 * 60, T = G.table;
+    ctx.save();
+    if (late) { ctx.shadowColor = "#FFE08A"; ctx.shadowBlur = 16 + 8 * Math.sin(G.t * 8); }
+    ctx.fillStyle = "#FFF8EE"; ctx.strokeStyle = "#C9A227"; ctx.lineWidth = 2;
+    roundRect(T.x - 60 * s, T.y - 14 * s, 120 * s, 26 * s, 12 * s); ctx.fill(); ctx.stroke();
+    ctx.restore();
+    ctx.font = `700 ${Math.round(11 * s)}px "DM Sans", sans-serif`; ctx.fillStyle = "#0B3954"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("🍽️ Family dinner", T.x, T.y);
+    // Snacks and spots.
+    ctx.font = `${Math.round(18 * s)}px sans-serif`;
+    G.finds.forEach(k => ctx.fillText(k.icon, k.fx * w, k.fy * h));
+    G.spots.forEach(k => {
+      ctx.save();
+      const wig = k.giggle ? Math.sin(G.t * 30) * 3 * s : 0;
+      ctx.fillStyle = k.checked ? (k.hider ? "rgba(27,153,139,.9)" : "rgba(255,255,255,.55)") : "#fff"; ctx.strokeStyle = "rgba(11,57,84,.3)"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(k.x + wig, k.y, 19 * s, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.font = `${Math.round(19 * s)}px sans-serif`; ctx.fillStyle = "#000"; ctx.globalAlpha = k.checked && !k.hider ? 0.45 : 1;
+      ctx.fillText(k.checked && k.hider ? "✅" : k.icon, k.x + wig, k.y + 1);
+      ctx.globalAlpha = 1;
+      ctx.font = `700 ${Math.round(11 * s)}px "DM Sans", sans-serif`; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255,.95)"; ctx.fillStyle = "#0B3954";
+      ctx.strokeText(k.name, k.x, k.y + 29 * s); ctx.fillText(k.name, k.x, k.y + 29 * s);
+      ctx.restore();
+    });
+    ctx.textBaseline = "alphabetic";
+    G.hiders.forEach(hd => { if (hd.found) { const k = G.spots[hd.spot]; drawPerson(k.x + 24 * s, k.y + 6 * s, hd.c.family.color, hd.c.sex === "F", hd.c.label, G.t * 4, -1, false); } });
+    drawPerson(p.x, p.y, "#FFC857", player.sex === "F", "You", p.step, p.dir, true);
+    G.spots.forEach(k => {
+      if (k.giggle) bubble(k.x, k.y - 22 * s, "hee hee! 🤭");
+      else if (k.note) bubble(k.x, k.y - 22 * s, `Nobody here. ${k.fact}`);
+    });
+    drawFx();
+    drawIntro("Ready or not, here I come!");
+  }
+
+  function finishShip(onTime) {
+    const bonus = onTime ? SHIP.onTime : SHIP.late;
+    results({ total: Math.max(0, G.score + bonus), secs: Math.round(G.t), right: G.found, wrong: G.looks - G.found,
+      note: onTime ? "" : `Grandma saved you a roll, ${esc(player.name)}. Next time, watch the clock!` },
+      onTime ? "🍽️" : "⏰", onTime ? "Off to family dinner!" : "Late for dinner!", [
+      ["Cousins found", `${G.found}/${G.hiders.length}`], ["Family questions", `${G.quizRight}/${G.quizzes}`], ["Snacks", G.foodCount],
+      ["Found everyone", G.found === G.hiders.length ? `+${SHIP.all}` : "Not this time"], [onTime ? `Made it to dinner (${clockText(clockMin())})` : "Late for dinner", onTime ? `+${bonus}` : bonus]]);
   }
 
   /* ---------- Finish ---------- */

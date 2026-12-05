@@ -22,7 +22,7 @@ It holds no family details: names come from the decrypted data, so it is safe in
 
 ## Levels and unlocking
 Order (Andrew, 2026-12-01): 1 Round up the cousins, 2 Get to Miami, 3 Nassau, 4 The ship, 5 CocoCay, 6 to be decided.
-`LEVELS` in game.js holds them; `goal` is the score that unlocks the next one (Level 1: 1,800, Level 2: 800, Level 3: 1,000) and
+`LEVELS` in game.js holds them; `goal` is the score that unlocks the next one (Level 1: 1,800, Level 2: 800, Level 3: 1,000, Level 4: 1,200) and
 `ready` marks the ones built. A player's best comes from this device and the family board, per level.
 
 ## Level 2: Get to Miami (built 2026-12-01)
@@ -43,6 +43,14 @@ drummer, pirate, fisherman) wander town and ask a Bahamas history or fun-fact qu
 Andrew (2026-12-02): Bahamas, history, and walkable sights only; no questions about family plans. Shells +10, scooters and jitneys on three streets -25. Back aboard +200; missing the ship -300. A warning shows
 at 4:00. An autopilot that saw all 8 and met one family scored 1,465 and was back at 2:55 with the old 40-minute
 visits; at 50 minutes, seeing everything ends around 4:00 for a fast player. Goal for Level 4: 1,000.
+
+## Level 4: The ship (built 2026-12-05)
+Sea-day hide-and-seek on Wonder of the Seas: 8 cousins (one per family, random) hide at 8 of 16 spots from the Onboard
+page (`SPOTS` in game.js; the layout is for fun, not a real deck plan). Walking up to a spot checks it (15 minutes);
+an empty one shows a fact about it, a cousin gives +100 and asks a family question (+50, `makeQuestion` with "Who are
+my parents?" added). A random hiding cousin giggles every 5 seconds as a hint. Snacks (ice cream, cookies, pizza,
+cupcakes) keep turning up like the Nassau treasures. The day is 3 real minutes; find everyone +200, at the family dinner
+table by 5:00 +200, late -200. An autopilot that knew where everyone was found all 8 by 10:41 am and scored 1,360.
 
 ## Profiles format the game reads
 `profiles: { <shirt #>: { nick, doing, food, treat, movie, book, music, sport, hobby, place, excited, funFact } }`
