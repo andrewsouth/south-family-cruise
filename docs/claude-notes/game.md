@@ -76,3 +76,11 @@ in `private/data.js`. Fill it from the form's response sheet when answers come i
 ## Ideas for the next levels
 - 20-second mini-challenges: CocoCay, catch only this cousin's favorite treats; the ship, who's most excited about what.
 - Photo mode for little kids once headshots are in ("Find this cousin!").
+
+## Screen sizes (2026-12-10)
+Andrew's iPad beta test cut off houses in Level 1. Chrome at iPad sizes looked fine, so the likely cause was Safari sizing
+the canvas as a flex item taller than the frame. Fix: the canvas sits in `.rg-stage` (position absolute, fills the box),
+a ResizeObserver re-lays out the level whenever that box changes (rotation, Safari toolbars), and the frame can grow to
+1040px tall so a portrait iPad uses its screen. All four levels were checked in Chrome at 768x1024, 1024x768, 820x1180,
+1180x820, 1024x1366, 1366x1024, 375x812, and 844x390, plus rotating mid-game. Not yet checked in real Safari: the
+iPad simulator needs Xcode's first-launch setup on the BYU Mac.
