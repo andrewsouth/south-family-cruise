@@ -196,7 +196,7 @@
       <div class="rg-screen" id="gIntro"></div>
       <div class="rg-screen rg-play hidden" id="gPlay">
         <div class="rg-hud"><span id="gHome">🏠 0/0</span><span id="gScore">⭐ 0</span><span id="gTime">⏱ 0:00</span><button class="rg-x" data-close aria-label="Close the game">✕</button></div>
-        <canvas id="gCanvas"></canvas>
+        <div class="rg-stage"><canvas id="gCanvas"></canvas></div>
         <div class="rg-quiz hidden" id="gQuiz"></div>
       </div>
       <div class="rg-screen hidden" id="gDone"></div>`;
@@ -271,8 +271,11 @@
   // Controls and the frame loop, shared by the levels.
   function begin(onResize) {
     const canvas = G.canvas;
-    G.onResize = onResize;
+    // Re-lay out whenever the game area changes size (rotating an iPad, Safari's toolbars sliding away), not just on window resizes.
+    const g = G;
+    G.onResize = () => { cancelAnimationFrame(g.resizeRaf); g.resizeRaf = requestAnimationFrame(() => { if (G === g && canvas.clientWidth && (canvas.clientWidth !== G.w || canvas.clientHeight !== G.h)) onResize(); }); };
     window.addEventListener("resize", G.onResize);
+    if (window.ResizeObserver) { G.ro = new ResizeObserver(G.onResize); G.ro.observe(canvas.parentNode); }
     G.onKey = e => {
       const k = { ArrowUp: "u", ArrowDown: "d", ArrowLeft: "l", ArrowRight: "r", w: "u", s: "d", a: "l", d: "r", W: "u", S: "d", A: "l", D: "r" }[e.key];
       if (!k) return;
@@ -294,6 +297,7 @@
     cancelAnimationFrame(raf);
     if (!G) return;
     window.removeEventListener("resize", G.onResize);
+    if (G.ro) G.ro.disconnect();
     window.removeEventListener("keydown", G.onKey); window.removeEventListener("keyup", G.onKey);
     dlg.querySelector("#gQuiz").classList.add("hidden");
     G = null;
