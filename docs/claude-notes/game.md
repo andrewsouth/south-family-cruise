@@ -22,7 +22,7 @@ It holds no family details: names come from the decrypted data, so it is safe in
 
 ## Levels and unlocking
 Order (Andrew, 2026-12-01): 1 Round up the cousins, 2 Get to Miami, 3 Nassau, 4 The ship, 5 CocoCay, 6 to be decided.
-`LEVELS` in game.js holds them; `goal` is the score that unlocks the next one (Level 1: 1,800, Level 2: 800, Level 3: 1,000, Level 4: 1,200, Level 5: 900) and
+`LEVELS` in game.js holds them; `goal` is the score that unlocks the next one (Level 1: 1,800, Level 2: 800, Level 3: 1,000, Level 4: 1,200, Level 5: 900, Level 6: 1,500 to be a "Roundup champion") and
 `ready` marks the ones built. A player's best comes from this device and the family board, per level.
 
 ## Level 2: Get to Miami (built 2026-12-01)
@@ -103,3 +103,17 @@ Andrew: don't ask a bunch of the same kind (like missions) in one game. `gameTri
 grouped by category (How they met, Growing up, Missions, Family life), and `makeQuestion` treats brother or sister,
 parents, and favorites as categories too. A game goes through every category before repeating one. The kids'
 missions are in the Missions category.
+
+## Level 6: Family photo (built 2026-12-11)
+Andrew picked this over a sea day or sailing home. The last night on the pool deck: line everyone up for the family photo
+in T-shirt order (the order they joined the family) before sunset. Grandpa and Grandma (#1 and #2) are already in place;
+12 others (a random mix of parents and cousins, never the player) wander the deck with their number on their shirt.
+Bring the lowest number still out up to the photo rows: +100 (+50 after a mix-up). The wrong person: -25, they hop back
+and the right one glows. Bumping into someone else while leading a person swaps them, so a mistaken pick can be fixed
+for free. The pool slows you down. Four cousins ask family questions (+50). Everyone in: +200 plus 3 per second of
+2:30 left. If the sun sets first, the photo is taken with whoever made it. As the last level, scoring 1,500 shows a
+"champion" message instead of unlocking a next level (`results` and `howHTML` handle `LEVELS[lvl]` being undefined).
+A straight-line autopilot with 0 of 4 questions right finished in 43 s for 1,646; real players will be slower.
+
+Testing note: the preview pane was hidden, so animation frames barely ran. The test replaced
+`window.requestAnimationFrame` with a queue and stepped frames by hand (keep a queue: the resize debounce also uses it).

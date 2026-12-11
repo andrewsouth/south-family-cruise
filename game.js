@@ -4,6 +4,7 @@
    Level 3: a day in Nassau: visit the sights from the Ports page, answer Bahamas questions from locals in town, and make the ship by 5:00.
    Level 4: a sea day: cousins play hide-and-seek around Wonder of the Seas; find them and get to family dinner by 5:00.
    Level 5: snorkel off CocoCay: spot sea life for a field guide, watch your air, open treasure chests, and visit cousins on floats.
+   Level 6: the family photo on the last night: line everyone up in T-shirt order before sunset.
    All names come from the decrypted site data (D.familyNumbers, and D.profiles once the form answers are in),
    so this public file holds no family details. Scores go to a Google Sheet through an Apps Script web app
    (D.game.leaderboardUrl, kept in the encrypted data; the script is tools/leaderboard.gs); without one they stay on this device. */
@@ -17,7 +18,7 @@
   const LEVELS = [
     { icon: "🏠", name: "Round up the cousins", ready: true, goal: 1800, go: "Start the roundup" }, // a perfect game is about 2,400
     { icon: "✈️", name: "Get to Miami", ready: true, goal: 800, go: "Take off for Miami" },
-    { icon: "🐬", name: "Nassau", ready: true, goal: 1000, go: "Head into Nassau" }, { icon: "🚢", name: "The ship", ready: true, goal: 1200, go: "Explore the ship" }, { icon: "🏖️", name: "CocoCay", ready: true, goal: 900, go: "Go snorkeling" }, { icon: "❓", name: "Mystery level" }
+    { icon: "🐬", name: "Nassau", ready: true, goal: 1000, go: "Head into Nassau" }, { icon: "🚢", name: "The ship", ready: true, goal: 1200, go: "Explore the ship" }, { icon: "🏖️", name: "CocoCay", ready: true, goal: 900, go: "Go snorkeling" }, { icon: "📸", name: "Family photo", ready: true, goal: 1500, go: "Line up for the photo" }
   ];
   const FLIGHT = { secs: 75, bag: 10, storm: -50, quiz: 100, smooth: 200, stops: 5, planeY: 2 / 3 }; // planeY: a third of the way up, clear of a steering thumb
   const PTS = { first: 100, second: 50, later: 25, wrong: -25, bonus: 50, perSecond: 3 };
@@ -158,7 +159,7 @@
   }
   function howHTML() {
     const next = LEVELS[level], goal = LEVELS[level - 1].goal;
-    const tail = `Score <b>${goal.toLocaleString()}</b> to unlock Level ${level + 1}: ${next.name}.`;
+    const tail = next ? `Score <b>${goal.toLocaleString()}</b> to unlock Level ${level + 1}: ${next.name}.` : `Score <b>${goal.toLocaleString()}</b> to be a Great South Roundup champion! 🏆`;
     const head = `<p class="rg-kicker">Level ${level}: ${LEVELS[level - 1].name}</p>`;
     return level === 1 ? `${head}
         <p><b>The cousins are loose!</b> Walk up to a cousin to scoop them up, then take them home to the right family's house.</p>
@@ -168,7 +169,17 @@
           <li>❓ Pop quiz right: <b>+${PTS.bonus}</b></li>
           <li>⏱ Finish fast for a time bonus</li>
         </ul>
-        <p class="rg-muted">Tap or drag to walk (arrow keys work too). New cousins every game. ${tail}</p>` : level === 5 ? `${head}
+        <p class="rg-muted">Tap or drag to walk (arrow keys work too). New cousins every game. ${tail}</p>` : level === 6 ? `${head}
+        <p><b>The last night!</b> Line everyone up for the big family photo in T-shirt order (the order we joined the family) before the sun goes down. Grandpa and Grandma are already in place.</p>
+        <ul>
+          <li>📸 Bring the next number up to the photo: <b>+${PHOTO.first}</b> (after a mix-up: +${PHOTO.later})</li>
+          <li>🔢 Out of order: <b>${PHOTO.wrong}</b>, and the right person starts to glow</li>
+          <li>🔄 Picked up the wrong person? Bump into someone else to swap.</li>
+          <li>❓ Family question right: <b>+${PTS.bonus}</b></li>
+          <li>🏊 The pool slows you down</li>
+          <li>🎉 Everyone in the picture: <b>+${PHOTO.all}</b>, plus <b>+${PHOTO.perSecond}</b> for every second of sunset left</li>
+        </ul>
+        <p class="rg-muted">Tap or drag to walk (arrow keys work too). A new mix of family every game. ${tail}</p>` : level === 5 ? `${head}
         <p><b>Snorkel time at CocoCay!</b> Swim out from South Beach and fill your field guide with sea life before snorkel time is up.</p>
         <ul>
           <li>📖 A new kind of sea life: <b>+${REEF.spot}</b> (seen it already: +${REEF.again})</li>
@@ -264,7 +275,7 @@
     refresh();
     lb.top().then(d => { board = d; }).catch(() => { boardErr = true; }).then(() => { if (!G) refresh(); });
   }
-  const startLevel = () => [startGame, startFlight, startNassau, startShip, startReef][level - 1]();
+  const startLevel = () => [startGame, startFlight, startNassau, startShip, startReef, startPhoto][level - 1]();
 
   /* ---------- Game ---------- */
   let G = null, raf = 0;
@@ -373,7 +384,7 @@
   function loop(now) {
     if (!G) return;
     const dt = Math.min(0.05, (now - G.last) / 1000); G.last = now;
-    const [step, paint] = [[update, draw], [updateFlight, drawFlight], [updateNassau, drawNassau], [updateShip, drawShip], [updateReef, drawReef]][G.lvl - 1];
+    const [step, paint] = [[update, draw], [updateFlight, drawFlight], [updateNassau, drawNassau], [updateShip, drawShip], [updateReef, drawReef], [updatePhoto, drawPhoto]][G.lvl - 1];
     if (!G.paused && !G.done) step(dt);
     paint();
     raf = requestAnimationFrame(loop);
@@ -513,7 +524,8 @@
   let hudLast = "";
   function hud() {
     if (!G) return;
-    const parts = G.lvl === 2 ? [`🧳 ${G.bags}`, `⭐ ${G.score.toLocaleString()}`, `🛬 ${mmss(Math.max(0, FLIGHT.secs - G.t))}`]
+    const parts = G.lvl === 6 ? [`📸 ${G.placed}/${G.total}`, `⭐ ${G.score.toLocaleString()}`, `🌅 ${mmss(Math.max(0, PHOTO.secs - G.t))}`]
+      : G.lvl === 2 ? [`🧳 ${G.bags}`, `⭐ ${G.score.toLocaleString()}`, `🛬 ${mmss(Math.max(0, FLIGHT.secs - G.t))}`]
       : G.lvl === 5 ? [`📖 ${G.guide.size}/${CREATURES.length}`, `⭐ ${G.score.toLocaleString()}`, `⏱ ${mmss(Math.max(0, REEF.secs - G.t))}`]
       : G.lvl === 4 ? [`🙈 ${G.found}/${G.hiders.length}`, `⭐ ${G.score.toLocaleString()}`, `${clockMin() >= 16 * 60 ? "🍽️" : "🕗"} ${clockText(clockMin())}`]
       : G.lvl === 3 ? [`📍 ${G.seen}/${SIGHTS.length}`, `⭐ ${G.score.toLocaleString()}`, `${clockMin() >= 16 * 60 ? "📣" : "🕗"} ${clockText(clockMin())}`] : [`🏠 ${G.homeCount}/${G.total}`, `⭐ ${G.score.toLocaleString()}`, `⏱ ${mmss(G.t)}`], key = parts.join("|");
@@ -1267,6 +1279,191 @@
       ["Questions", `${G.quizRight}/${G.quizzes}`], ["Jellyfish stings", G.stings], ["Ran out of air", G.outs]]);
   }
 
+  /* ---------- Level 6: Family photo ---------- */
+  // The last night: everyone lines up in T-shirt order (the order they joined the family) for the big photo before sunset.
+  const PHOTO = { secs: 150, people: 12, first: 100, later: 50, wrong: -25, quizzes: 4, all: 200, perSecond: 3, flash: 2.4 };
+
+  function startPhoto() {
+    show("gPlay");
+    track("game-start-6", "Started Family photo");
+    const canvas = dlg.querySelector("#gCanvas"), colorOf = {};
+    families.forEach(f => { colorOf[f.fam] = f.color; });
+    // Grandpa and Grandma (#1 and #2) are already in place; a mix of everyone else is somewhere on the pool deck.
+    const crowd = shuffle(people.filter(p => p.n > 2 && p !== player)).slice(0, PHOTO.people);
+    const askers = new Set(shuffle(crowd.filter(c => c.family)).slice(0, PHOTO.quizzes));
+    const line = [...people.filter(p => p.n <= 2), ...crowd].sort((a, b) => a.n - b.n);
+    G = {
+      lvl: 6, canvas, ctx: canvas.getContext("2d"), w: 0, h: 0, s: 1, p: { x: 0, y: 0, tx: null, ty: null, dir: 1, step: 0 }, keys: {}, pointer: false,
+      line: line.map(c => ({ c, color: c.n <= 2 ? "#0B3954" : colorOf[c.fam] || "#6B8E9E", x: 0, y: 0, tx: 0, ty: 0, retarget: 0, shy: Math.random() < 0.3,
+        state: c.n <= 2 ? "posed" : "loose", quiz: askers.has(c), misses: 0, cool: 0, glow: 0, step: Math.random() * 6, dir: 1, bubble: null })),
+      carry: null, placed: 0, total: crowd.length, fx: [], score: 0, right: 0, wrong: 0, quizRight: 0, quizzes: 0, splashes: 0,
+      t: 0, paused: false, last: performance.now(), done: false, intro: 3, usedTrivia: new Set(), wrongCooldown: 0, photo: 0
+    };
+    layoutPhoto(true);
+    begin(() => layoutPhoto(false));
+  }
+
+  // The photo rows go across the top in front of the sunset; the pool deck fills the middle; the photographer stands at the bottom.
+  function layoutPhoto(first) {
+    const { w, h, oldW, oldH } = sizeCanvas(), s = G.s, n = G.line.length;
+    const per = clamp(Math.floor((w - 24 * s) / (40 * s)), 4, n), rows = Math.ceil(n / per), rowH = 48 * s;
+    G.horizon = 40 * s; G.rail = 54 * s; G.stage = G.rail + rows * rowH + 6 * s; // sky, then sea, then the railing; the rows stand in front of it
+    G.line.forEach((o, i) => {
+      const r = Math.floor(i / per), k = i % per, cnt = Math.min(per, n - r * per), gap = Math.min(46 * s, (w - 24 * s) / cnt);
+      o.sx = w / 2 + (k - (cnt - 1) / 2) * gap; o.sy = G.rail + 30 * s + r * rowH;
+    });
+    G.cam = { x: w / 2, y: h - 30 * s };
+    const fb = photoField();
+    G.pool = { x: w * 0.28, y: fb.y0 + (fb.y1 - fb.y0) * 0.36, w: w * 0.44, h: (fb.y1 - fb.y0) * 0.26 };
+    if (first) {
+      G.p.x = w / 2; G.p.y = fb.y1;
+      G.line.forEach(o => {
+        if (o.state === "posed") { o.x = o.sx; o.y = o.sy; return; }
+        let pt; do { pt = randomSpot(fb); } while (Math.hypot(pt.x - G.p.x, pt.y - G.p.y) < 90 * s);
+        o.x = o.tx = pt.x; o.y = o.ty = pt.y;
+      });
+    } else {
+      const sx = w / oldW, sy = h / oldH;
+      [G.p, ...G.line.filter(o => o.state !== "posed")].forEach(o => { o.x *= sx; o.y *= sy; if (o.tx != null) { o.tx *= sx; o.ty *= sy; } });
+      G.line.forEach(o => { if (o.state === "posed") { o.x = o.sx; o.y = o.sy; } });
+    }
+  }
+  const photoField = () => ({ x0: 16 * G.s, x1: G.w - 16 * G.s, y0: G.stage + 40 * G.s, y1: G.h - 80 * G.s });
+  const inPool = o => { const P = G.pool; return o.x > P.x && o.x < P.x + P.w && o.y > P.y && o.y < P.y + P.h; };
+  // Next in line: the lowest shirt number not yet in the picture.
+  const nextUp = () => G.line.find(o => o.state === "loose" || o.state === "carried");
+
+  function updatePhoto(dt) {
+    const p = G.p, s = G.s, R = 12 * s, fb = photoField();
+    G.fx = G.fx.filter(f => (f.t -= dt) > 0);
+    G.fx.forEach(f => { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += (f.g || 0) * dt; });
+    if (G.photo > 0) { G.photo -= dt; if (G.photo <= 0) finishPhoto(); return; } // the camera flash, then the results
+    G.t += dt; G.intro = Math.max(0, G.intro - dt); G.wrongCooldown = Math.max(0, G.wrongCooldown - dt); G.swapCool = Math.max(0, (G.swapCool || 0) - dt);
+    const wet = inPool(p);
+    walk(dt, wet ? 0.45 : 1);
+    if (wet && Math.random() < dt * 8) G.fx.push({ kind: "dot", x: p.x + (Math.random() - 0.5) * 20 * s, y: p.y, vx: (Math.random() - 0.5) * 80, vy: -90, g: 300, t: 0.5, color: "#2D9CDB" });
+    if (wet && !G.wasWet) G.splashes++;
+    G.wasWet = wet;
+    p.y = Math.max(p.y, G.stage + R); // the photo rows are for the people in the picture
+    // Walk up to the photo spot with someone in tow to put them in line.
+    if (G.carry && p.y < G.stage + R * 3) placePhoto();
+    const speed = 230 * s;
+    G.line.forEach(o => {
+      o.glow = Math.max(0, o.glow - dt); o.cool = Math.max(0, o.cool - dt);
+      if (o.bubble) { o.bubble.t -= dt; if (o.bubble.t <= 0) o.bubble = null; }
+      if (o.state === "loose") {
+        const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy);
+        let cs = 45 * s;
+        if (o.shy && d < 110 * s && !G.carry) { o.tx = o.x + dx / d * 80 * s; o.ty = o.y + dy / d * 80 * s; cs = speed * 0.55; o.retarget = 0.6; }
+        o.retarget -= dt;
+        if (o.retarget <= 0) { const pt = randomSpot(fb); o.tx = pt.x; o.ty = pt.y; o.retarget = 2 + Math.random() * 3; }
+        if (inPool(o)) cs *= 0.5;
+        const ex = o.tx - o.x, ey = o.ty - o.y, ed = Math.hypot(ex, ey);
+        if (ed > 2) { o.x += ex / ed * cs * dt; o.y += ey / ed * cs * dt; o.step += dt * 10; o.dir = Math.sign(ex) || 1; }
+        o.x = clamp(o.x, fb.x0, fb.x1); o.y = clamp(o.y, fb.y0, fb.y1);
+        // Bump into someone to take them along. Already have someone? Bumping into another person swaps them.
+        if (!o.cool && d < R * 2.2 && (!G.carry || G.swapCool <= 0)) {
+          if (G.carry) { const was = G.carry; was.state = "loose"; was.cool = 1.2; was.retarget = 0; was.bubble = null; }
+          o.state = "carried"; G.carry = o; G.swapCool = 0.8;
+          o.bubble = { text: `I'm ${o.c.label}, #${o.c.n}!`, t: 2.4 };
+          if (o.quiz) { o.quiz = false; const q = makeQuestion(o.c); if (q) ask(q, `❓ Family question for +${PTS.bonus}`, PTS.bonus, `<b>${esc(o.c.label)} asks:</b> `); }
+        }
+      } else if (o.state === "carried") {
+        const bx = p.x - p.dir * 22 * s, by = p.y + 4 * s, dx = bx - o.x, dy = by - o.y;
+        if (Math.hypot(dx, dy) > 2) { const k = Math.min(1, dt * 10); o.x += dx * k; o.y += dy * k; o.step += dt * 12; o.dir = p.dir; }
+      } else if (o.state === "going") {
+        const dx = o.sx - o.x, dy = o.sy - o.y, d = Math.hypot(dx, dy);
+        if (d < 3) { o.state = "posed"; o.x = o.sx; o.y = o.sy; o.dir = 1; }
+        else { const v = Math.min(d, 320 * s * dt); o.x += dx / d * v; o.y += dy / d * v; o.step += dt * 12; o.dir = Math.sign(dx) || 1; }
+      } else { o.x = o.sx; o.y = o.sy; }
+    });
+    const ready = G.placed === G.total && G.line.every(o => o.state === "posed");
+    if ((ready || G.t >= PHOTO.secs) && !G.paused) { G.photo = PHOTO.flash; G.carry = null; G.line.forEach(o => { o.bubble = null; }); }
+    hud();
+  }
+
+  function placePhoto() {
+    const o = G.carry, next = nextUp(), p = G.p, s = G.s;
+    if (o === next) {
+      const pts = o.misses ? PHOTO.later : PHOTO.first;
+      G.score += pts; G.right++; G.placed++;
+      o.state = "going"; o.bubble = null; G.carry = null;
+      float(o.sx, o.sy - 30 * s, `+${pts}`, "#1B998B"); confetti(o.sx, o.sy, o.color);
+    } else if (G.wrongCooldown <= 0) {
+      // Not their turn: they hop back onto the deck, and whoever is next starts to glow.
+      G.score += PHOTO.wrong; G.wrong++; next.misses++; next.glow = 6; G.wrongCooldown = 1;
+      float(p.x, p.y - 30 * s, `${PHOTO.wrong}`, "#FF6B5B");
+      o.state = "loose"; o.cool = 1.5; o.tx = o.x + (Math.random() - 0.5) * 60 * s; o.ty = o.y + 110 * s; o.retarget = 1.5; G.carry = null;
+      o.bubble = { text: `Not yet! #${next.c.n} ${next.c.label} comes before me.`, t: 2.8 };
+    }
+    hud();
+  }
+
+  function drawPhoto() {
+    const { ctx, w, h, s, p } = G, top = G.stage, k = clamp(G.t / PHOTO.secs, 0, 1);
+    // The pool deck.
+    ctx.fillStyle = "#E8D2AC"; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "rgba(139,90,43,.18)"; ctx.lineWidth = 1;
+    for (let y = top + 14 * s; y < h; y += 14 * s) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+    // The sunset behind the photo rows; the sun sinks as time runs out.
+    const hz = G.horizon, rail = G.rail, sky = ctx.createLinearGradient(0, 0, 0, hz);
+    sky.addColorStop(0, k < 0.6 ? "#FFB36B" : "#C0587A"); sky.addColorStop(1, k < 0.6 ? "#FFD98A" : "#F4A259");
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, w, hz);
+    ctx.fillStyle = "#FFE08A"; ctx.beginPath(); ctx.arc(w * 0.82, hz * (0.3 + 0.9 * k), 13 * s, 0, 7); ctx.fill();
+    ctx.fillStyle = "#2D5D8C"; ctx.fillRect(0, hz, w, rail - hz);
+    if (k > 0.75) { ctx.fillStyle = `rgba(20,30,60,${(k - 0.75) * 1.6})`; ctx.fillRect(0, 0, w, rail); }
+    // The railing, and the spot where the photo rows stand.
+    ctx.fillStyle = "#F3E3C3"; ctx.fillRect(0, rail, w, top - rail);
+    ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = 3 * s; ctx.beginPath(); ctx.moveTo(0, rail); ctx.lineTo(w, rail); ctx.stroke();
+    ctx.strokeStyle = "rgba(139,90,43,.35)"; ctx.lineWidth = 2 * s; ctx.beginPath(); ctx.moveTo(0, top); ctx.lineTo(w, top); ctx.stroke();
+    // The pool, deck chairs, and palms.
+    const P = G.pool;
+    ctx.fillStyle = "#FFF8EE"; roundRect(P.x - 6 * s, P.y - 6 * s, P.w + 12 * s, P.h + 12 * s, 14 * s); ctx.fill();
+    ctx.fillStyle = "#4FC3D9"; roundRect(P.x, P.y, P.w, P.h, 10 * s); ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,.45)"; ctx.lineWidth = 2;
+    for (let i = 0; i < 4; i++) { const y = P.y + P.h * (0.2 + i * 0.2), x = P.x + ((i * 53 + G.t * 20) % (P.w - 30 * s)); ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 12 * s, y - 4 * s, x + 24 * s, y); ctx.stroke(); }
+    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = `${Math.round(20 * s)}px sans-serif`;
+    [[0.1, 0.45], [0.9, 0.45], [0.12, 0.8], [0.88, 0.8]].forEach(([fx, fy], i) => ctx.fillText(i < 2 ? "🌴" : "🪑", fx * w, top + fy * (h - top)));
+    // The photographer.
+    ctx.strokeStyle = "#1C2B36"; ctx.lineWidth = 2 * s; ctx.beginPath();
+    ctx.moveTo(G.cam.x, G.cam.y - 6 * s); ctx.lineTo(G.cam.x - 10 * s, G.cam.y + 16 * s); ctx.moveTo(G.cam.x, G.cam.y - 6 * s); ctx.lineTo(G.cam.x + 10 * s, G.cam.y + 16 * s); ctx.stroke();
+    ctx.font = `${Math.round(24 * s)}px sans-serif`; ctx.fillText("📷", G.cam.x, G.cam.y - 12 * s);
+    ctx.textBaseline = "alphabetic";
+    // Empty spots in the photo; the next one pulses.
+    const next = nextUp();
+    G.line.forEach(o => {
+      if (o.state === "posed") return;
+      const pulse = o === next ? 0.45 + 0.3 * Math.sin(G.t * 6) : 0.3;
+      ctx.fillStyle = `rgba(255,255,255,${pulse})`; ctx.beginPath(); ctx.ellipse(o.sx, o.sy + 10 * s, 12 * s, 5 * s, 0, 0, 7); ctx.fill();
+    });
+    // Everyone, back to front. People in the picture show just their shirt number.
+    const shirtNo = o => { ctx.font = `800 ${Math.round(9 * s)}px "DM Sans", sans-serif`; ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.fillText(o.c.n, o.x, o.y + 1 * s); };
+    const crowd = [...G.line, { me: true, y: p.y }].sort((a, b) => a.y - b.y);
+    crowd.forEach(o => {
+      if (o.me) { drawPerson(p.x, p.y, "#FFC857", player.sex === "F", "You", p.step, p.dir, true); return; }
+      if (o.glow > 0) { ctx.fillStyle = `rgba(255,224,138,${0.5 + 0.3 * Math.sin(G.t * 10)})`; ctx.beginPath(); ctx.ellipse(o.x, o.y + 6 * s, 20 * s, 24 * s, 0, 0, 7); ctx.fill(); }
+      drawPerson(o.x, o.y, o.color, o.c.sex === "F", o.state === "posed" || o.state === "going" ? "" : o.c.label, o.step, o.dir, false);
+      shirtNo(o);
+    });
+    G.line.forEach(o => { if (o.bubble) bubble(o.x, o.y - 44 * s, o.bubble.text); });
+    if (G.photo > 0) {
+      bubble(G.cam.x, G.cam.y - 30 * s, G.placed === G.total ? "Everybody say cheese! 📸" : "It's getting dark! Say cheese! 📸");
+      const flash = clamp((G.photo - (PHOTO.flash - 0.5)) / 0.5, 0, 1);
+      if (flash) { ctx.fillStyle = `rgba(255,255,255,${flash})`; ctx.fillRect(0, 0, w, h); }
+    }
+    drawFx();
+    drawIntro("Line up for the family photo!");
+  }
+
+  function finishPhoto() {
+    const all = G.placed === G.total, left = Math.max(0, Math.round(PHOTO.secs - G.t)), timeBonus = all ? left * PHOTO.perSecond : 0;
+    results({ total: Math.max(0, G.score + (all ? PHOTO.all : 0) + timeBonus), secs: Math.round(G.t), right: G.right, wrong: G.wrong,
+      note: all ? null : `The sun went down with ${G.total - G.placed} still on the pool deck.${G.total - G.placed <= 3 ? ` So close, ${esc(player.name)}!` : ""}` },
+      all ? "📸" : "🌙", all ? "Say cheese!" : "Sunset snapshot", [
+      ["In the picture", `${G.placed}/${G.total}`], ["Out of order", G.wrong], ["Family questions", `${G.quizRight}/${G.quizzes}`],
+      ["Everyone in the picture", all ? `+${PHOTO.all}` : "Not this time"], ["Before sunset", all ? `${mmss(left)} left (+${timeBonus})` : "Too dark!"]]);
+  }
+
   /* ---------- Finish ---------- */
   function finish() {
     const secs = Math.round(G.t), timeBonus = Math.max(0, PAR_SECONDS - secs) * PTS.perSecond;
@@ -1282,8 +1479,10 @@
     track(lvl === 1 ? "game-finish" : `game-finish-${lvl}`, `Finished level ${lvl}`);
     const saving = lb.submit(entry).then(d => { board = d.levels || d.top ? d : board; return boardHTML(boardFor(d, lvl), who.label); })
       .catch(() => `<p class="rg-muted">Couldn't reach the leaderboard. Your score is saved on this device.</p>`);
-    const nextName = `Level ${lvl + 1}: ${next.name}`;
-    const unlock = met
+    const nextName = next && `Level ${lvl + 1}: ${next.name}`;
+    const unlock = !next ? (met ? `<div class="rg-unlock yes">🏆 You beat the whole Great South Roundup! You're a champion.</div>`
+        : `<div class="rg-unlock">🏆 Score ${L.goal.toLocaleString()} to be a Great South Roundup champion. You need <b>${(L.goal - r.total).toLocaleString()}</b> more.</div>`)
+      : met
       ? `<div class="rg-unlock yes">🔓 ${before ? `${nextName} is unlocked for you.` : `You unlocked ${nextName}!`}${next.ready ? "" : " It opens soon."}</div>${next.ready ? `<button class="rg-go" id="gNext">Play ${nextName}</button>` : ""}`
       : `<div class="rg-unlock">🔒 Score ${L.goal.toLocaleString()} to unlock ${nextName}. You need <b>${(L.goal - r.total).toLocaleString()}</b> more.</div>`;
     setTimeout(() => {
