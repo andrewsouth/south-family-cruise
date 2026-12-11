@@ -84,3 +84,8 @@ a ResizeObserver re-lays out the level whenever that box changes (rotation, Safa
 1040px tall so a portrait iPad uses its screen. All four levels were checked in Chrome at 768x1024, 1024x768, 820x1180,
 1180x820, 1024x1366, 1366x1024, 375x812, and 844x390, plus rotating mid-game. Not yet checked in real Safari: the
 iPad simulator needs Xcode's first-launch setup on the BYU Mac.
+
+## Wrong answers (2026-12-10)
+Andrew asked that players learn the right answer. A wrong pick now marks it ✗, marks the right one ✓, says
+"Not quite! The answer is ...", and waits for a Got it button (the game stays paused). A right pick shows
+"Correct! +points" and closes on its own after about a second.

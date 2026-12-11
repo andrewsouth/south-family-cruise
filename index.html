@@ -313,6 +313,12 @@
   .rg-opts button { padding: .7rem; border: 2px solid var(--line); border-radius: 12px; background: var(--sand); font-weight: 600; color: var(--ink); }
   .rg-opts button.right { background: #D9F2E6; border-color: var(--teal); }
   .rg-opts button.wrong { background: #FFE1DC; border-color: var(--coral); }
+  .rg-opts button.right::before { content: "✓ "; color: var(--teal); font-weight: 800; }
+  .rg-opts button.wrong::before { content: "✗ "; color: var(--coral); font-weight: 800; }
+  .rg-opts button:disabled { opacity: 1; color: var(--ink); }
+  .rg-fix { margin: .8rem 0 0; font-size: 1.05rem; color: #B23A2B; }
+  .rg-fix.ok { color: #157A6E; font-weight: 700; }
+  .rg-ok { margin-top: .7rem; }
   .rg-final { text-align: center; margin: 1rem auto .4rem; }
   .rg-final b { display: block; font-family: var(--display); font-size: 3.4rem; color: var(--coral); line-height: 1; }
   .rg-final span { color: var(--muted); }

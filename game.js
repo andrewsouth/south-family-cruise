@@ -473,7 +473,12 @@
       if (!ok) b.classList.add("wrong");
       if (ok) { g.score += pts; g.quizRight++; float(g.p.x, g.p.y - 30 * g.s, `+${pts}`, "#1B998B"); }
       hud();
-      setTimeout(() => { if (G !== g) return; el.classList.add("hidden"); g.paused = false; g.last = performance.now(); }, ok ? 700 : 1500);
+      const resume = () => { if (G !== g) return; el.classList.add("hidden"); g.paused = false; g.last = performance.now(); };
+      const card = el.querySelector(".rg-card");
+      if (ok) { card.insertAdjacentHTML("beforeend", `<p class="rg-fix ok">🎉 Correct! +${pts}</p>`); setTimeout(resume, 900); return; }
+      // A wrong answer: say what the right one is, and wait until they've read it.
+      card.insertAdjacentHTML("beforeend", `<p class="rg-fix">Not quite! The answer is <b>${esc(q.right)}</b>.</p><button class="rg-go rg-ok">Got it</button>`);
+      card.querySelector(".rg-ok").onclick = resume;
     });
   }
 
