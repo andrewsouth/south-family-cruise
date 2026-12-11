@@ -69,7 +69,10 @@ self.addEventListener("fetch", e => {
 async function internetFirst(req) {
   const cache = await caches.open(CORE);
   const key = req.mode === "navigate" ? "index.html" : req.url.split("?")[0];
-  const net = fetch(req).then(async r => {
+  // Ask the server every time (a quick "has it changed?" check) instead of reusing the browser's own 10-minute copy,
+  // so a push shows up on the next load. A navigation request can't be copied with options, so fetch its address.
+  const fresh = req.mode === "navigate" ? new Request(req.url, { cache: "no-cache" }) : new Request(req, { cache: "no-cache" });
+  const net = fetch(fresh).then(async r => {
     if (r.ok) await cache.put(key, r.clone());
     return r;
   });
