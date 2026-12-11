@@ -3,6 +3,7 @@
    Level 2: fly to Miami, catching suitcases, dodging storms, and picking up cousins who ask family questions.
    Level 3: a day in Nassau: visit the sights from the Ports page, answer Bahamas questions from locals in town, and make the ship by 5:00.
    Level 4: a sea day: cousins play hide-and-seek around Wonder of the Seas; find them and get to family dinner by 5:00.
+   Level 5: snorkel off CocoCay: spot sea life for a field guide, watch your air, open treasure chests, and visit cousins on floats.
    All names come from the decrypted site data (D.familyNumbers, and D.profiles once the form answers are in),
    so this public file holds no family details. Scores go to a Google Sheet through an Apps Script web app
    (D.game.leaderboardUrl, kept in the encrypted data; the script is tools/leaderboard.gs); without one they stay on this device. */
@@ -16,7 +17,7 @@
   const LEVELS = [
     { icon: "🏠", name: "Round up the cousins", ready: true, goal: 1800, go: "Start the roundup" }, // a perfect game is about 2,400
     { icon: "✈️", name: "Get to Miami", ready: true, goal: 800, go: "Take off for Miami" },
-    { icon: "🐬", name: "Nassau", ready: true, goal: 1000, go: "Head into Nassau" }, { icon: "🚢", name: "The ship", ready: true, goal: 1200, go: "Explore the ship" }, { icon: "🏖️", name: "CocoCay" }, { icon: "❓", name: "Mystery level" }
+    { icon: "🐬", name: "Nassau", ready: true, goal: 1000, go: "Head into Nassau" }, { icon: "🚢", name: "The ship", ready: true, goal: 1200, go: "Explore the ship" }, { icon: "🏖️", name: "CocoCay", ready: true, goal: 900, go: "Go snorkeling" }, { icon: "❓", name: "Mystery level" }
   ];
   const FLIGHT = { secs: 75, bag: 10, storm: -50, quiz: 100, smooth: 200, stops: 5, planeY: 2 / 3 }; // planeY: a third of the way up, clear of a steering thumb
   const PTS = { first: 100, second: 50, later: 25, wrong: -25, bonus: 50, perSecond: 3 };
@@ -69,29 +70,38 @@
   function profileOf(p) { return (D.profiles && D.profiles[p.n]) || null; }
   function makeQuestion(c, parents = false) {
     const kinds = [];
-    if (parents) kinds.push({ q: "Who are my parents?", right: c.family.fam, wrong: shuffle(families.filter(f => f !== c.family)).slice(0, 2).map(f => f.fam), weight: 3 });
+    if (parents) kinds.push({ q: "Who are my parents?", right: c.family.fam, wrong: shuffle(families.filter(f => f !== c.family)).slice(0, 2).map(f => f.fam), weight: 3, cat: "parents" });
     const prof = profileOf(c);
     if (prof) PROFILE_QS.forEach(([field, q]) => {
       if (!prof[field]) return;
       const others = shuffle(cousins.filter(o => o !== c && profileOf(o)?.[field] && profileOf(o)[field] !== prof[field])).slice(0, 2);
-      if (others.length === 2) kinds.push({ q, right: prof[field], wrong: others.map(o => profileOf(o)[field]), weight: 3 });
+      if (others.length === 2) kinds.push({ q, right: prof[field], wrong: others.map(o => profileOf(o)[field]), weight: 3, cat: "favorites" });
     });
     const sibs = c.family.kids.filter(k => k !== c);
     if (sibs.length) {
       const outsiders = shuffle(cousins.filter(o => o.family !== c.family)).slice(0, 2);
-      kinds.push({ q: "Which of these is my brother or sister?", right: pick(sibs).label, wrong: outsiders.map(o => o.label), weight: 2 });
+      kinds.push({ q: "Which of these is my brother or sister?", right: pick(sibs).label, wrong: outsiders.map(o => o.label), weight: 2, cat: "siblings" });
     }
-    // Family history about Grandma and Grandpa: D.gameTrivia = [[question, right answer, wrong, wrong(, wrong)], ...].
-    // Each one is asked at most once a game.
-    const fresh = (D.gameTrivia || []).filter(t => t.length >= 3 && !(G && G.usedTrivia.has(t[0])));
-    if (fresh.length) {
-      const t = pick(fresh);
-      kinds.push({ q: t[0], right: t[1], wrong: t.slice(2), weight: 4, trivia: t[0] });
+    // Family history: D.gameTrivia = { category: [[question, right answer, wrong, wrong(, wrong)], ...], ... }
+    // (a plain list also works, as one category). Each question is asked at most once a game, and a game moves
+    // through the categories before it repeats one, so it doesn't ask several of the same kind in a row.
+    const T = D.gameTrivia || [];
+    const all = Array.isArray(T) ? T.map(t => ({ cat: "", t })) : Object.entries(T).flatMap(([cat, list]) => list.map(t => ({ cat, t })));
+    const fresh = all.filter(x => x.t.length >= 3 && !(G && G.usedTrivia.has(x.t[0])));
+    if (G) G.usedCats ||= new Set();
+    let pool = fresh.filter(x => !(G && G.usedCats.has(x.cat)));
+    if (!pool.length && fresh.length) { G && G.usedCats.clear(); pool = fresh; }
+    if (pool.length) {
+      const cats = [...new Set(pool.map(x => x.cat))], cat = pick(cats), { t } = pick(pool.filter(x => x.cat === cat)); // each category equally likely
+      kinds.push({ q: t[0], right: t[1], wrong: t.slice(2), weight: 4, trivia: t[0], cat });
     }
     if (!kinds.length) return null;
-    const bag = kinds.flatMap(k => Array(k.weight).fill(k));
+    // Skip kinds already asked this game (brother or sister, parents, favorites, each history category) until they've all had a turn.
+    let open = kinds.filter(k => !(G && G.usedCats.has(k.cat)));
+    if (!open.length) { G && G.usedCats.clear(); open = kinds; }
+    const bag = open.flatMap(k => Array(k.weight).fill(k));
     const k = pick(bag);
-    if (k.trivia && G) G.usedTrivia.add(k.trivia);
+    if (G) { if (k.trivia) G.usedTrivia.add(k.trivia); G.usedCats.add(k.cat); }
     return { q: k.q, right: k.right, options: shuffle([k.right, ...k.wrong]) };
   }
 
@@ -158,7 +168,17 @@
           <li>❓ Pop quiz right: <b>+${PTS.bonus}</b></li>
           <li>⏱ Finish fast for a time bonus</li>
         </ul>
-        <p class="rg-muted">Tap or drag to walk (arrow keys work too). New cousins every game. ${tail}</p>` : level === 4 ? `${head}
+        <p class="rg-muted">Tap or drag to walk (arrow keys work too). New cousins every game. ${tail}</p>` : level === 5 ? `${head}
+        <p><b>Snorkel time at CocoCay!</b> Swim out from South Beach and fill your field guide with sea life before snorkel time is up.</p>
+        <ul>
+          <li>📖 A new kind of sea life: <b>+${REEF.spot}</b> (seen it already: +${REEF.again})</li>
+          <li>🫧 Watch your air! Swim back to the beach to fill up. Run out: <b>${REEF.noAir}</b></li>
+          <li>🪼 Jellyfish sting: <b>${REEF.sting}</b></li>
+          <li>💰 Treasure chest: <b>+${REEF.chest}</b>, and its question for <b>+${REEF.quiz}</b></li>
+          <li>🛟 Cousins on floats: answer their family question for <b>+${REEF.quiz}</b></li>
+          <li>📖 Fill the whole field guide: <b>+${REEF.full}</b></li>
+        </ul>
+        <p class="rg-muted">Tap or drag to swim (arrow keys work too). The rare ones live far from the beach. ${tail}</p>` : level === 4 ? `${head}
         <p><b>Sea day hide-and-seek!</b> ${SHIP.hiders} cousins are hiding around Wonder of the Seas. Find them all, then meet the family for dinner at 5:00.</p>
         <ul>
           <li>🙈 Find a cousin: <b>+${SHIP.found}</b>, and answer their family question for <b>+${SHIP.quiz}</b></li>
@@ -244,7 +264,7 @@
     refresh();
     lb.top().then(d => { board = d; }).catch(() => { boardErr = true; }).then(() => { if (!G) refresh(); });
   }
-  const startLevel = () => [startGame, startFlight, startNassau, startShip][level - 1]();
+  const startLevel = () => [startGame, startFlight, startNassau, startShip, startReef][level - 1]();
 
   /* ---------- Game ---------- */
   let G = null, raf = 0;
@@ -353,7 +373,7 @@
   function loop(now) {
     if (!G) return;
     const dt = Math.min(0.05, (now - G.last) / 1000); G.last = now;
-    const [step, paint] = [[update, draw], [updateFlight, drawFlight], [updateNassau, drawNassau], [updateShip, drawShip]][G.lvl - 1];
+    const [step, paint] = [[update, draw], [updateFlight, drawFlight], [updateNassau, drawNassau], [updateShip, drawShip], [updateReef, drawReef]][G.lvl - 1];
     if (!G.paused && !G.done) step(dt);
     paint();
     raf = requestAnimationFrame(loop);
@@ -402,8 +422,8 @@
   }
 
   // Player movement, shared by the walking levels: keys, or walk toward the tapped spot. Returns the direction and whether moving.
-  function walk(dt) {
-    const p = G.p, s = G.s, speed = 230 * s, R = 12 * s;
+  function walk(dt, mul = 1) {
+    const p = G.p, s = G.s, speed = 230 * s * mul, R = 12 * s;
     let vx = (G.keys.r ? 1 : 0) - (G.keys.l ? 1 : 0), vy = (G.keys.d ? 1 : 0) - (G.keys.u ? 1 : 0), boost = 1;
     if (!vx && !vy && p.tx != null) {
       const dx = p.tx - p.x, dy = p.ty - p.y, d = Math.hypot(dx, dy);
@@ -494,6 +514,7 @@
   function hud() {
     if (!G) return;
     const parts = G.lvl === 2 ? [`🧳 ${G.bags}`, `⭐ ${G.score.toLocaleString()}`, `🛬 ${mmss(Math.max(0, FLIGHT.secs - G.t))}`]
+      : G.lvl === 5 ? [`📖 ${G.guide.size}/${CREATURES.length}`, `⭐ ${G.score.toLocaleString()}`, `⏱ ${mmss(Math.max(0, REEF.secs - G.t))}`]
       : G.lvl === 4 ? [`🙈 ${G.found}/${G.hiders.length}`, `⭐ ${G.score.toLocaleString()}`, `${clockMin() >= 16 * 60 ? "🍽️" : "🕗"} ${clockText(clockMin())}`]
       : G.lvl === 3 ? [`📍 ${G.seen}/${SIGHTS.length}`, `⭐ ${G.score.toLocaleString()}`, `${clockMin() >= 16 * 60 ? "📣" : "🕗"} ${clockText(clockMin())}`] : [`🏠 ${G.homeCount}/${G.total}`, `⭐ ${G.score.toLocaleString()}`, `⏱ ${mmss(G.t)}`], key = parts.join("|");
     if (key === hudLast) return;
@@ -1059,6 +1080,191 @@
       onTime ? "🍽️" : "⏰", onTime ? "Off to family dinner!" : "Late for dinner!", [
       ["Cousins found", `${G.found}/${G.hiders.length}`], ["Family questions", `${G.quizRight}/${G.quizzes}`], ["Snacks", G.foodCount],
       ["Found everyone", G.found === G.hiders.length ? `+${SHIP.all}` : "Not this time"], [onTime ? `Made it to dinner (${clockText(clockMin())})` : "Late for dinner", onTime ? `+${bonus}` : bonus]]);
+  }
+
+  /* ---------- Level 5: CocoCay snorkel ---------- */
+  // Sea life for the field guide: [icon, name, fact, how common, how far out it lives (0 = by the beach, 1 = far out), moves].
+  const CREATURES = [
+    ["🐠", "Parrotfish", "Parrotfish crunch coral and poop out white sand!", 5, 0.2, true],
+    ["🐟", "Sergeant major", "Sergeant majors have black stripes, like a soldier's badge.", 5, 0.1, true],
+    ["🐡", "Pufferfish", "Pufferfish puff up into a spiky ball when they're scared.", 3, 0.4, true],
+    ["🦀", "Crab", "Crabs walk sideways!", 4, 0.15, false],
+    ["⭐", "Starfish", "A starfish can grow back a lost arm.", 3, 0.35, false],
+    ["🐢", "Sea turtle", "Sea turtles have lungs and come up for air, just like you.", 1, 0.75, true],
+    ["🐙", "Octopus", "An octopus has three hearts and blue blood!", 1, 0.8, true],
+    ["🦈", "Nurse shark", "Nurse sharks are gentle and like to nap on the sand.", 1, 0.9, true]
+  ];
+  // Treasure chest questions about CocoCay and the ocean: [question, right answer, wrong, wrong].
+  const REEF_QS = [
+    ["CocoCay is an island in which country?", "The Bahamas", "Mexico", "Jamaica"],
+    ["Perfect Day at CocoCay is the private island of which cruise line?", "Royal Caribbean", "Disney", "Carnival"],
+    ["What is Oasis Lagoon at CocoCay?", "A huge freshwater pool", "A shark tank", "A pirate cave"],
+    ["What's the giant waterslide tower at CocoCay called?", "Daredevil's Peak", "Ultimate Abyss", "Mount Splashmore"],
+    ["What can you ride up into the sky at CocoCay to see the whole island?", "A helium balloon", "A gondola", "A hang glider"],
+    ["Which CocoCay beach is the family's gathering spot?", "South Beach", "Hideaway Beach", "Pirate Beach"],
+    ["How many free beaches does CocoCay have?", "Five", "One", "Twelve"],
+    ["What's free to drink at CocoCay?", "Water, lemonade, and juice", "Only soda", "Nothing"],
+    ["What should you never touch while snorkeling?", "Coral", "Sand", "Water"],
+    ["A group of fish swimming together is called a...", "School", "Herd", "Flock"],
+    ["Coral reefs are made by...", "Tiny animals", "Sea plants", "Rocks that grow"],
+    ["Why do snorkelers wear fins?", "To swim faster with less work", "To scare sharks", "To stay warm"]
+  ];
+  const REEF = { secs: 150, spot: 50, again: 5, chest: 100, quiz: 50, full: 200, noAir: -30, sting: -25, air: 12, chests: 3, floats: 2, beach: 0.14, jellies: 4, crowd: 16 };
+
+  function startReef() {
+    show("gPlay");
+    track("game-start-5", "Started CocoCay");
+    const canvas = dlg.querySelector("#gCanvas");
+    G = {
+      lvl: 5, canvas, ctx: canvas.getContext("2d"), w: 0, h: 0, s: 1, p: { x: 0, y: 0, tx: null, ty: null, dir: 1, step: 0 }, keys: {}, pointer: false,
+      critters: [], jellies: [], chests: [], floats: [], guide: new Set(), card: null,
+      fx: [], score: 0, sightings: 0, stings: 0, outs: 0, chestCount: 0, quizRight: 0, quizzes: 0, air: REEF.air, hurt: 0,
+      t: 0, paused: false, last: performance.now(), done: false, intro: 3, usedTrivia: new Set(), qs: shuffle(REEF_QS)
+    };
+    sizeCanvas();
+    // Positions are kept as fractions of the play area, so rotating or resizing keeps everything in place.
+    const sea = (far = Math.random()) => ({ fx: 0.06 + Math.random() * 0.88, fy: REEF.beach + 0.06 + clamp(far + (Math.random() - 0.5) * 0.25, 0, 1) * (0.9 - REEF.beach) });
+    G.sea = sea;
+    G.addCritter = () => {
+      // Every kind is always somewhere in the water (the rare ones far out); after that, common ones are more likely.
+      const missing = CREATURES.filter(c => !G.critters.some(x => x.name === c[1]));
+      const k = missing.length ? pick(missing) : pick(CREATURES.flatMap(c => Array(c[3]).fill(c))), pt = sea(k[4]);
+      G.critters.push({ icon: k[0], name: k[1], fact: k[2], moves: k[5], ...pt, tx: pt.fx, ty: pt.fy, retarget: 0, dir: 1 });
+    };
+    for (let i = 0; i < REEF.crowd; i++) G.addCritter();
+    for (let i = 0; i < REEF.jellies; i++) { const pt = sea(0.3 + Math.random() * 0.6); G.jellies.push({ ...pt, vx: (Math.random() < 0.5 ? -1 : 1) * (0.03 + Math.random() * 0.03), ph: Math.random() * 6 }); }
+    for (let i = 0; i < REEF.chests; i++) G.chests.push({ ...sea(0.35 + i * 0.25), open: false });
+    G.floats = shuffle(cousins).slice(0, REEF.floats).map((c, i) => ({ c, ...sea(0.2 + i * 0.3), met: false }));
+    G.p.x = G.w / 2; G.p.y = G.h * REEF.beach * 0.5;
+    begin(() => { const ow = G.w, oh = G.h; sizeCanvas(); G.p.x *= G.w / ow; G.p.y *= G.h / oh; G.p.tx = G.p.ty = null; });
+  }
+
+  function updateReef(dt) {
+    const p = G.p, s = G.s, R = 14 * s, W = G.w, H = G.h, near = (o, r) => Math.hypot(o.fx * W - p.x, o.fy * H - p.y) < r;
+    G.t += dt; G.intro = Math.max(0, G.intro - dt); G.hurt = Math.max(0, G.hurt - dt);
+    const wet = p.y > H * REEF.beach;
+    walk(dt, wet ? 0.6 : 1);
+    if (G.card) { G.card.t -= dt; if (G.card.t <= 0) G.card = null; }
+    // Air: runs down underwater, fills back up on the beach.
+    if (wet) {
+      G.air -= dt;
+      if (G.air <= 0) {
+        G.outs++; G.score += REEF.noAir; G.air = REEF.air; G.hurt = 1.2;
+        p.y = H * REEF.beach * 0.5; p.tx = p.ty = null; G.pointer = false;
+        float(p.x, p.y + 30 * s, `Out of air! ${REEF.noAir}`, "#C0392B");
+      }
+    } else G.air = Math.min(REEF.air, G.air + dt * REEF.air / 2);
+    // Sea life drifts around; swim up to one to spot it.
+    G.critters = G.critters.filter(c => {
+      if (c.moves) {
+        c.retarget -= dt;
+        if (c.retarget <= 0) { c.tx = clamp(c.fx + (Math.random() - 0.5) * 0.3, 0.05, 0.95); c.ty = clamp(c.fy + (Math.random() - 0.5) * 0.15, REEF.beach + 0.05, 0.95); c.retarget = 2 + Math.random() * 3; }
+        const dx = c.tx - c.fx, dy = c.ty - c.fy, d = Math.hypot(dx, dy);
+        if (d > 0.002) { c.fx += dx / d * 0.05 * dt; c.fy += dy / d * 0.05 * dt; c.dir = dx > 0 ? 1 : -1; }
+      }
+      if (!near(c, R + 16 * s)) return true;
+      const fresh = !G.guide.has(c.name);
+      G.guide.add(c.name); G.sightings++;
+      const pts = fresh ? REEF.spot : REEF.again;
+      G.score += pts; float(c.fx * W, c.fy * H, `+${pts}`, "#0B3954");
+      if (fresh) {
+        G.card = { text: `${c.icon} ${c.name}! ${c.fact}`, t: 3.2 };
+        if (G.guide.size === CREATURES.length) { G.score += REEF.full; float(W / 2, H * 0.4, `Field guide full! +${REEF.full}`, "#1B998B"); confetti(W / 2, H * 0.4, "#FFC857"); }
+      }
+      return false;
+    });
+    while (G.critters.length < REEF.crowd) G.addCritter();
+    // Jellyfish drift side to side.
+    G.jellies.forEach(j => {
+      j.fx += j.vx * dt; if (j.fx < 0.05 || j.fx > 0.95) j.vx *= -1;
+      j.ph += dt * 2;
+      if (!G.hurt && near(j, R + 12 * s)) { G.hurt = 1.5; G.stings++; G.score += REEF.sting; float(p.x, p.y - 30 * s, `Ouch! ${REEF.sting}`, "#C0392B"); }
+    });
+    // Treasure chests and cousins on floats ask questions.
+    for (const c of G.chests) {
+      if (c.open || !near(c, R + 18 * s)) continue;
+      c.open = true; G.chestCount++; G.score += REEF.chest; G.pointer = false; p.tx = p.ty = null;
+      float(c.fx * W, c.fy * H - 20 * s, `+${REEF.chest}`, "#C9A227"); confetti(c.fx * W, c.fy * H, "#C9A227");
+      const q = G.qs.pop();
+      if (q) ask(quizOf(q), `💰 Treasure! +${REEF.quiz}`, REEF.quiz);
+      break;
+    }
+    for (const f of G.floats) {
+      if (f.met || G.paused || !near(f, R + 18 * s)) continue;
+      f.met = true; G.pointer = false; p.tx = p.ty = null; confetti(f.fx * W, f.fy * H, f.c.family.color);
+      const q = makeQuestion(f.c, true);
+      if (q) ask(q, `🛟 ${esc(f.c.label)} is floating by! +${REEF.quiz}`, REEF.quiz, `<b>${esc(f.c.label)} asks:</b> `);
+      break;
+    }
+    G.fx = G.fx.filter(f => (f.t -= dt) > 0);
+    G.fx.forEach(f => { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += (f.g || 0) * dt; });
+    hud();
+    if (G.t >= REEF.secs && !G.paused) finishReef();
+  }
+
+  function drawReef() {
+    const { ctx, w, h, s, p } = G, shore = h * REEF.beach;
+    // Water gets deeper farther from the beach.
+    const g = ctx.createLinearGradient(0, shore, 0, h);
+    g.addColorStop(0, "#8FE3E0"); g.addColorStop(0.4, "#3FB8CF"); g.addColorStop(1, "#1A6FA3");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    // Coral and rocks on the bottom, placed the same way every frame.
+    for (let i = 0; i < 18; i++) {
+      const fx = (Math.sin(i * 12.9898) * 43758.5453 % 1 + 1) % 1, fy = (Math.sin(i * 78.233) * 12543.123 % 1 + 1) % 1;
+      ctx.fillStyle = ["rgba(255,127,110,.45)", "rgba(255,200,87,.4)", "rgba(142,124,195,.4)"][i % 3];
+      ctx.beginPath(); ctx.ellipse(fx * w, shore + 30 * s + fy * (h - shore - 30 * s), 22 * s, 12 * s, i, 0, 7); ctx.fill();
+    }
+    // Light ripples.
+    ctx.strokeStyle = "rgba(255,255,255,.25)"; ctx.lineWidth = 2;
+    for (let i = 0; i < 10; i++) { const y = shore + ((i * 83 + G.t * 15) % (h - shore)), x = (i * 137) % w; ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 15 * s, y - 5 * s, x + 30 * s, y); ctx.stroke(); }
+    // South Beach.
+    ctx.fillStyle = "#F7E7B4"; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(w, 0); ctx.lineTo(w, shore);
+    for (let x = w; x >= 0; x -= 20) ctx.lineTo(x, shore + Math.sin(x / 30 + G.t * 2) * 4);
+    ctx.closePath(); ctx.fill();
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.font = `${Math.round(22 * s)}px sans-serif`; ctx.fillText("⛱️", w * 0.12, shore * 0.45); ctx.fillText("🌴", w * 0.88, shore * 0.4);
+    ctx.font = `700 ${Math.round(12 * s)}px "DM Sans", sans-serif`; ctx.fillStyle = "#B5651D"; ctx.fillText("South Beach: fill up your air here", w / 2, shore * 0.22);
+    // Chests, floats, sea life, jellyfish.
+    G.chests.forEach(c => {
+      const x = c.fx * w, y = c.fy * h;
+      ctx.fillStyle = "#8B5A2B"; roundRect(x - 14 * s, y - 8 * s, 28 * s, 18 * s, 3 * s); ctx.fill();
+      ctx.fillStyle = c.open ? "#5C3A1A" : "#A0522D"; roundRect(x - 14 * s, y - (c.open ? 18 : 12) * s, 28 * s, 8 * s, 3 * s); ctx.fill();
+      ctx.fillStyle = "#FFC857"; ctx.fillRect(x - 2 * s, y - 6 * s, 4 * s, 6 * s);
+      if (c.open) { ctx.font = `${Math.round(12 * s)}px sans-serif`; ctx.fillText("✨", x, y - 24 * s); }
+    });
+    G.floats.forEach(f => {
+      if (f.met) return;
+      const x = f.fx * w, y = f.fy * h + Math.sin(G.t * 2 + f.fx * 9) * 2 * s;
+      ctx.strokeStyle = "#FF6B5B"; ctx.lineWidth = 6 * s; ctx.beginPath(); ctx.ellipse(x, y + 8 * s, 16 * s, 7 * s, 0, 0, 7); ctx.stroke();
+      ctx.textBaseline = "alphabetic"; drawPerson(x, y, f.c.family.color, f.c.sex === "F", f.c.label, 0, 1, false); ctx.textBaseline = "middle"; ctx.textAlign = "center";
+    });
+    ctx.font = `${Math.round(24 * s)}px sans-serif`;
+    G.critters.forEach(c => { ctx.save(); ctx.translate(c.fx * w, c.fy * h); if (c.moves && c.dir > 0) ctx.scale(-1, 1); ctx.fillText(c.icon, 0, 0); ctx.restore(); });
+    G.jellies.forEach(j => { ctx.font = `${Math.round(26 * s)}px sans-serif`; ctx.fillText("🪼", j.fx * w, j.fy * h + Math.sin(j.ph) * 4 * s); });
+    ctx.textBaseline = "alphabetic";
+    // The player: a snorkeler in the water, walking on the beach.
+    const wet = p.y > shore;
+    if (!G.hurt || Math.floor(G.t * 10) % 2) {
+      drawPerson(p.x, p.y, "#FFC857", player.sex === "F", "You", p.step, p.dir, true);
+      if (wet) { ctx.fillStyle = "#2D9CDB"; roundRect(p.x - 7 * s, p.y - 21 * s, 14 * s, 6 * s, 3 * s); ctx.fill(); }
+    }
+    // Air meter above the player while swimming.
+    if (wet || G.air < REEF.air) {
+      const f = clamp(G.air / REEF.air, 0, 1), bw = 46 * s, bx = p.x - bw / 2, by = p.y - 64 * s;
+      ctx.fillStyle = "rgba(255,255,255,.85)"; roundRect(bx - 2, by - 2, bw + 4, 10 * s + 4, 6 * s); ctx.fill();
+      ctx.fillStyle = f > 0.5 ? "#1B998B" : f > 0.25 ? "#F4A259" : "#C0392B"; roundRect(bx, by, bw * f, 10 * s, 5 * s); ctx.fill();
+      ctx.font = `${Math.round(11 * s)}px sans-serif`; ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText("🫧", bx - 4, by + 5 * s); ctx.textBaseline = "alphabetic";
+    }
+    if (G.card) bubble(w / 2, h - 12 * s, G.card.text);
+    drawFx();
+    drawIntro("Snorkel time!");
+  }
+
+  function finishReef() {
+    const full = G.guide.size === CREATURES.length;
+    results({ total: Math.max(0, G.score), secs: Math.round(G.t), right: G.guide.size, wrong: G.stings }, "🐢", "What a perfect day!", [
+      ["Field guide", `${G.guide.size}/${CREATURES.length}${full ? ` (+${REEF.full})` : ""}`], ["Sea life spotted", G.sightings], ["Treasure chests", `${G.chestCount}/${REEF.chests}`],
+      ["Questions", `${G.quizRight}/${G.quizzes}`], ["Jellyfish stings", G.stings], ["Ran out of air", G.outs]]);
   }
 
   /* ---------- Finish ---------- */

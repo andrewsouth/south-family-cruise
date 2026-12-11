@@ -22,7 +22,7 @@ It holds no family details: names come from the decrypted data, so it is safe in
 
 ## Levels and unlocking
 Order (Andrew, 2026-12-01): 1 Round up the cousins, 2 Get to Miami, 3 Nassau, 4 The ship, 5 CocoCay, 6 to be decided.
-`LEVELS` in game.js holds them; `goal` is the score that unlocks the next one (Level 1: 1,800, Level 2: 800, Level 3: 1,000, Level 4: 1,200) and
+`LEVELS` in game.js holds them; `goal` is the score that unlocks the next one (Level 1: 1,800, Level 2: 800, Level 3: 1,000, Level 4: 1,200, Level 5: 900) and
 `ready` marks the ones built. A player's best comes from this device and the family board, per level.
 
 ## Level 2: Get to Miami (built 2026-12-01)
@@ -89,3 +89,17 @@ iPad simulator needs Xcode's first-launch setup on the BYU Mac.
 Andrew asked that players learn the right answer. A wrong pick now marks it ✗, marks the right one ✓, says
 "Not quite! The answer is ...", and waits for a Got it button (the game stays paused). A right pick shows
 "Correct! +points" and closes on its own after about a second.
+
+## Level 5: CocoCay snorkel (built 2026-12-10)
+Start on South Beach and swim out (swimming is a bit slower than walking). An air meter (12 seconds) runs down in the
+water and refills on the beach; running out costs 30 and puts you back on the beach. Eight kinds of sea life
+(`CREATURES`, each with a fact card): a new kind +50, a repeat +5, the full field guide +200. One of each kind is always
+in the water; the rare ones (sea turtle, octopus, nurse shark) live far out, about one breath away. Jellyfish -25.
+Three treasure chests ask CocoCay and ocean questions (`REEF_QS`, +100 and +50), and two cousins on floats ask family
+questions (+50). 2:30 of snorkel time. An autopilot that answered blindly (1 of 5 right) scored 990.
+
+## Question categories (2026-12-10)
+Andrew: don't ask a bunch of the same kind (like missions) in one game. `gameTrivia` in private/data.js is now
+grouped by category (How they met, Growing up, Missions, Family life), and `makeQuestion` treats brother or sister,
+parents, and favorites as categories too. A game goes through every category before repeating one. The kids'
+missions are in the Missions category.
