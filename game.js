@@ -1531,7 +1531,8 @@
   function walkSize() { sizeCanvas(); G.s = clamp(Math.min(G.w / 340, G.h / 520), 0.9, 1.4); }
   const walkGround = () => G.h * (G.h > G.w ? 0.76 : 0.82);
   const walkHorizon = () => Math.max(G.h * 0.3, walkGround() - 250 * G.s); // where the meadow meets the hills
-  const kidX = () => Math.max(G.w * 0.3, 130 * G.s);
+  const WALK_GAP = 26; // space between the walkers; every other one walks a step nearer, so their names don't overlap
+  const kidX = () => Math.max(G.w * 0.3, (walkData().kids || []).length * WALK_GAP * G.s + 40 * G.s);
   function walkJump() { if (G && G.kid.up === 0 && !G.done) G.kid.vy = WALK.jump * G.s; }
 
   function spotAnimal(a) {
@@ -1665,21 +1666,40 @@
       else if (o.kind === "stump") { ctx.fillStyle = "#7A4E24"; ctx.fillRect(x, y, o.w, o.h); ctx.fillStyle = "#D9A86C"; ctx.beginPath(); ctx.ellipse(x + o.w / 2, y, o.w / 2, 4 * s, 0, 0, 7); ctx.fill(); }
       else { ctx.fillStyle = "#A0764A"; ctx.fillRect(x, y, 5 * s, o.h); ctx.fillRect(x + o.w - 5 * s, y, 5 * s, o.h); ctx.fillRect(x - 6 * s, y + 6 * s, o.w + 12 * s, 4 * s); ctx.fillRect(x - 6 * s, y + 20 * s, o.w + 12 * s, 4 * s); }
     });
-    // The schoolhouse at the end.
+    // The schoolhouse at the end: a simple log cabin, like the lumber-camp schools in Island Park.
     if (G.school) {
-      const x = G.school.x, bw = 90 * s, bh = 60 * s;
-      ctx.fillStyle = "#C0392B"; ctx.fillRect(x, gy - bh, bw, bh);
-      ctx.fillStyle = "#7B241C"; ctx.beginPath(); ctx.moveTo(x - 8 * s, gy - bh); ctx.lineTo(x + bw / 2, gy - bh - 30 * s); ctx.lineTo(x + bw + 8 * s, gy - bh); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = "#FFF8EE"; ctx.fillRect(x + bw / 2 - 10 * s, gy - 30 * s, 20 * s, 30 * s);
-      ctx.font = `${Math.round(18 * s)}px sans-serif`; ctx.fillText("🔔", x + bw / 2, gy - bh - 12 * s);
+      const x = G.school.x, bw = 100 * s, bh = 56 * s, logH = 8 * s, top = gy - bh;
+      // Chimney, with a little smoke.
+      ctx.fillStyle = "#8C8C8C"; ctx.fillRect(x + bw * 0.72, top - 34 * s, 10 * s, 26 * s);
+      ctx.fillStyle = "rgba(220,220,220,.7)";
+      for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(x + bw * 0.72 + 5 * s + Math.sin(G.t * 2 + i) * 4 * s, top - 40 * s - i * 9 * s, (4 + i * 2) * s, 0, 7); ctx.fill(); }
+      // Walls of stacked logs, with the log ends showing at the corners.
+      for (let i = 0, y = gy - logH; y >= top - 1; i++, y -= logH) {
+        ctx.fillStyle = i % 2 ? "#8B5A2B" : "#9C6A35"; roundRect(x, y, bw, logH, logH / 2); ctx.fill();
+        ctx.fillStyle = "#D9A86C";
+        [x - 2 * s, x + bw + 2 * s].forEach(cx => { ctx.beginPath(); ctx.arc(cx, y + logH / 2, logH / 2, 0, 7); ctx.fill(); });
+      }
+      // Roof with an overhang.
+      ctx.fillStyle = "#5A3B1E"; ctx.beginPath(); ctx.moveTo(x - 12 * s, top + 2 * s); ctx.lineTo(x + bw / 2, top - 32 * s); ctx.lineTo(x + bw + 12 * s, top + 2 * s); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,.18)"; ctx.lineWidth = 1;
+      for (let i = 1; i < 4; i++) { const yy = top + 2 * s - i * 8 * s, k = i * 8 * s / 34; ctx.beginPath(); ctx.moveTo(x - 12 * s + k * (bw / 2 + 12 * s), yy); ctx.lineTo(x + bw + 12 * s - k * (bw / 2 + 12 * s), yy); ctx.stroke(); }
+      // Plank door, a window, and a SCHOOL sign.
+      ctx.fillStyle = "#6B4226"; ctx.fillRect(x + bw * 0.42, gy - 30 * s, 18 * s, 30 * s);
+      ctx.strokeStyle = "rgba(0,0,0,.25)"; ctx.beginPath(); ctx.moveTo(x + bw * 0.42 + 6 * s, gy - 30 * s); ctx.lineTo(x + bw * 0.42 + 6 * s, gy); ctx.moveTo(x + bw * 0.42 + 12 * s, gy - 30 * s); ctx.lineTo(x + bw * 0.42 + 12 * s, gy); ctx.stroke();
+      ctx.fillStyle = "#FFE9A8"; ctx.fillRect(x + bw * 0.12, gy - 38 * s, 16 * s, 14 * s);
+      ctx.strokeStyle = "#5A3B1E"; ctx.lineWidth = 2 * s; ctx.strokeRect(x + bw * 0.12, gy - 38 * s, 16 * s, 14 * s);
+      ctx.beginPath(); ctx.moveTo(x + bw * 0.12 + 8 * s, gy - 38 * s); ctx.lineTo(x + bw * 0.12 + 8 * s, gy - 24 * s); ctx.moveTo(x + bw * 0.12, gy - 31 * s); ctx.lineTo(x + bw * 0.12 + 16 * s, gy - 31 * s); ctx.stroke();
+      ctx.fillStyle = "#F3E3C3"; ctx.fillRect(x + bw / 2 - 22 * s, top - 4 * s, 44 * s, 12 * s);
+      ctx.fillStyle = "#3A2410"; ctx.font = `800 ${Math.round(9 * s)}px "DM Sans", sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("SCHOOL", x + bw / 2, top + 2 * s);
+      ctx.font = `${Math.round(14 * s)}px sans-serif`; ctx.fillText("🔔", x + bw / 2, top - 18 * s);
     }
     // You, and the kids walking with you (they jump where you jumped).
     ctx.textBaseline = "alphabetic";
-    const kids = walkData().kids || [], spacing = 30 * s;
+    const kids = walkData().kids || [], spacing = WALK_GAP * s;
     kids.slice().reverse().forEach(([name, sex], ri) => {
       const i = kids.length - ri, back = spacing * i, at = G.dist - back;
       const rec = G.trail.find(r => r[0] >= at), up = rec ? rec[1] : 0;
-      drawPerson(kx - back, gy - 12 * s - up, ["#2D9CDB", "#E56B9F", "#8E7CC3", "#F4A259"][(i - 1) % 4], sex === "F", name || "", up ? 0 : G.p.step + i, 1, false);
+      drawPerson(kx - back, gy - 12 * s - up + (i % 2 ? 14 * s : 0), ["#2D9CDB", "#E56B9F", "#8E7CC3", "#F4A259"][(i - 1) % 4], sex === "F", name || "", up ? 0 : G.p.step + i, 1, false);
     });
     if (!G.hurt || Math.floor(G.t * 10) % 2) drawPerson(kx, gy - 12 * s - G.kid.up, "#FFC857", player.sex === "F", "You", G.kid.up ? 0 : G.p.step, 1, true);
     if (G.song) bubble(w / 2, h - 14 * s, G.song.text);

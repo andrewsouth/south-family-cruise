@@ -132,4 +132,6 @@ their line of the song, and spotting all 7 is +200. Huckleberries +5. Reaching t
 per heart left. The trail speeds up. The story, song, and walkers are in the encrypted data (`walkToSchool`), so the
 public code has no family details; without that data the game still works with no story or song.
 Test run (taps 60% of animals, jumps every obstacle): 1,320, 7 of 7 song animals, 11 of 13 kinds.
-Open item: the sisters' names (they walk unnamed for now).
+The school is a log cabin with a chimney and a SCHOOL sign: the kids were children of lumberjacks and lumber-industry
+families (Andrew, 2026-12-14). The walkers are the South kids (names in the data); every other walker is a step nearer
+the camera so their name tags don't overlap, and `kidX` moves the player right to leave room for them.
