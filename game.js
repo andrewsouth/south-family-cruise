@@ -5,7 +5,8 @@
    Level 4: a sea day: cousins play hide-and-seek around Wonder of the Seas; find them and get to family dinner by 5:00.
    Level 5: snorkel off CocoCay: spot sea life for a field guide, watch your air, open treasure chests, and visit cousins on floats.
    Level 6: the family photo on the last night: line everyone up in T-shirt order before sunset.
-   Bonus games (always open): Walk to school, a side-scroller through the woods spotting animals from a family song.
+   Bonus games (open after Level 6): Walk to school, a side-scroller through the woods spotting animals from a family song;
+   Build a dome, the four steps of a monolithic dome (Airform, foam, rebar, shotcrete).
    All names come from the decrypted site data (D.familyNumbers, and D.profiles once the form answers are in),
    so this public file holds no family details. Scores go to a Google Sheet through an Apps Script web app
    (D.game.leaderboardUrl, kept in the encrypted data; the script is tools/leaderboard.gs); without one they stay on this device. */
@@ -22,7 +23,7 @@
     { icon: "🐬", name: "Nassau", ready: true, goal: 1000, go: "Head into Nassau" }, { icon: "🚢", name: "The ship", ready: true, goal: 1200, go: "Explore the ship" }, { icon: "🏖️", name: "CocoCay", ready: true, goal: 900, go: "Go snorkeling" }, { icon: "📸", name: "Family photo", ready: true, goal: 1500, go: "Line up for the photo" }
   ];
   // Bonus games: always open, with their own leaderboards (numbered from 11 so they never clash with a level).
-  const BONUS = [{ id: 11, icon: "🌲", name: "Walk to school", go: "Start walking" }];
+  const BONUS = [{ id: 11, icon: "🌲", name: "Walk to school", go: "Start walking" }, { id: 12, icon: "🏗️", name: "Build a dome", go: "Start building" }];
   const lvInfo = l => l > 10 ? BONUS.find(b => b.id === l) : LEVELS[l - 1];
   const lvName = l => l > 10 ? `Bonus: ${lvInfo(l).name}` : `Level ${l}`;
   const FLIGHT = { secs: 75, bag: 10, storm: -50, quiz: 100, smooth: 200, stops: 5, planeY: 2 / 3 }; // planeY: a third of the way up, clear of a steering thumb
@@ -168,6 +169,7 @@
   }
   function howHTML() {
     if (level === 11) return walkHow();
+    if (level === 12) return domeHow();
     const next = LEVELS[level], goal = LEVELS[level - 1].goal;
     const tail = next ? `Score <b>${goal.toLocaleString()}</b> to unlock Level ${level + 1}: ${next.name}.` : `Score <b>${goal.toLocaleString()}</b> to be a Great South Roundup champion and open the bonus games! 🏆`;
     const head = `<p class="rg-kicker">Level ${level}: ${LEVELS[level - 1].name}</p>`;
@@ -228,6 +230,18 @@
         <p class="rg-muted">Drag left and right to steer (arrow keys work too). ${tail}</p>`;
   }
 
+  function domeHow() {
+    return `<p class="rg-kicker">Bonus game: Build a dome</p>
+        <p><b>Build a monolithic dome</b> the way the real crews do it, one step at a time, before each step's clock runs out.</p>
+        <ul>
+          <li>🎈 <b>Inflate the Airform:</b> hold to run the blower and keep the air in the green (wind gusts push it down). Too much pressure: <b>${DOME.over}</b></li>
+          <li>🧽 <b>Spray the foam:</b> point and hold to spray. About 3 inches everywhere: <b>+${DOME.good}</b> a piece; too thick: <b>${DOME.thick}</b></li>
+          <li>🔩 <b>Hang the rebar:</b> tap when the marker lines up with the glowing spot. Perfect: <b>+${DOME.perfect}</b></li>
+          <li>🏗️ <b>Spray the shotcrete:</b> start at the bottom; it sloughs off above a bare spot (<b>${DOME.slough}</b>). Just right: <b>+${DOME.creteGood}</b> a piece</li>
+          <li>⏱ Finish a step early: <b>+${DOME.perSec}</b> a second. Finish all four: <b>+${DOME.done}</b></li>
+        </ul>
+        <p class="rg-muted">On a keyboard, hold space to blow or spray, and use left and right to aim.</p>`;
+  }
   function walkHow() {
     const W = D.walkToSchool || {};
     return `<p class="rg-kicker">Bonus game: Walk to school</p>
@@ -299,7 +313,7 @@
     refresh();
     lb.top().then(d => { board = d; }).catch(() => { boardErr = true; }).then(() => { if (!G) refresh(); });
   }
-  const startLevel = () => level === 11 ? startWalk() : [startGame, startFlight, startNassau, startShip, startReef, startPhoto][level - 1]();
+  const startLevel = () => level === 11 ? startWalk() : level === 12 ? startDome() : [startGame, startFlight, startNassau, startShip, startReef, startPhoto][level - 1]();
 
   /* ---------- Game ---------- */
   let G = null, raf = 0;
@@ -355,6 +369,8 @@
     if (G.ro) G.ro.disconnect();
     window.removeEventListener("keydown", G.onKey); window.removeEventListener("keyup", G.onKey);
     if (G.onKey2) window.removeEventListener("keydown", G.onKey2);
+    if (G.extraKeys) G.extraKeys.forEach(([t, f]) => window.removeEventListener(t, f));
+    G.canvas.onpointerup = G.canvas.onpointercancel = G.canvas.onpointermove = null;
     dlg.querySelector("#gQuiz").classList.add("hidden");
     G = null;
   }
@@ -409,7 +425,7 @@
   function loop(now) {
     if (!G) return;
     const dt = Math.min(0.05, (now - G.last) / 1000); G.last = now;
-    const [step, paint] = G.lvl === 11 ? [updateWalk, drawWalk] : [[update, draw], [updateFlight, drawFlight], [updateNassau, drawNassau], [updateShip, drawShip], [updateReef, drawReef], [updatePhoto, drawPhoto]][G.lvl - 1];
+    const [step, paint] = G.lvl === 11 ? [updateWalk, drawWalk] : G.lvl === 12 ? [updateDome, drawDome] : [[update, draw], [updateFlight, drawFlight], [updateNassau, drawNassau], [updateShip, drawShip], [updateReef, drawReef], [updatePhoto, drawPhoto]][G.lvl - 1];
     if (!G.paused && !G.done) step(dt);
     paint();
     raf = requestAnimationFrame(loop);
@@ -549,7 +565,8 @@
   let hudLast = "";
   function hud() {
     if (!G) return;
-    const parts = G.lvl === 11 ? [`🐾 ${G.spotted}`, `⭐ ${G.score.toLocaleString()}`, G.hearts > 0 ? "❤️".repeat(G.hearts) : "💔"]
+    const parts = G.lvl === 12 ? [`🏗️ Step ${G.stage + 1}/4`, `⭐ ${Math.round(G.score).toLocaleString()}`, `⏱ ${mmss(Math.max(0, domeLimits() - G.st))}`]
+      : G.lvl === 11 ? [`🐾 ${G.spotted}`, `⭐ ${G.score.toLocaleString()}`, G.hearts > 0 ? "❤️".repeat(G.hearts) : "💔"]
       : G.lvl === 6 ? [`📸 ${G.placed}/${G.total}`, `⭐ ${G.score.toLocaleString()}`, `🌅 ${mmss(Math.max(0, PHOTO.secs - G.t))}`]
       : G.lvl === 2 ? [`🧳 ${G.bags}`, `⭐ ${G.score.toLocaleString()}`, `🛬 ${mmss(Math.max(0, FLIGHT.secs - G.t))}`]
       : G.lvl === 5 ? [`📖 ${G.guide.size}/${CREATURES.length}`, `⭐ ${G.score.toLocaleString()}`, `⏱ ${mmss(Math.max(0, REEF.secs - G.t))}`]
@@ -1722,6 +1739,239 @@
       note: made ? null : `You ran out of hearts on the way to school. Watch for logs and puddles!` }, made ? "🏫" : "⏰", made ? "Made it to school!" : "Tardy!", [
       ["Animals spotted", G.spotted], ["Kinds of animals", `${G.kinds.size}/${CRITTERS.length}`], ["Animals in the song", `${song.filter(c => G.kinds.has(c[1])).length}/${song.length}${all ? ` (+${WALK.song})` : ""}`],
       ["Huckleberries", G.berryCount], ["Bumps", G.hits], [made ? `Made it to school (${G.hearts} ❤️ left)` : "Made it to school", made ? `+${arrive}` : "Not this time"]]);
+  }
+
+  /* ---------- Bonus: Build a dome ---------- */
+  // How a monolithic dome goes up, in four timed stages (a cross-section of the dome):
+  // 1 inflate the Airform with the blower and hold the pressure steady; 2 spray foam on the inside;
+  // 3 hang the rebar hoops; 4 spray shotcrete over the rebar, from the bottom up.
+  const DOME = {
+    segs: 12, inflate: 25, foam: 30, rebar: 25, crete: 35, greenNeed: 8, perGreen: 12, over: -20,
+    good: 20, thick: -10, perfect: 30, ok: 15, miss: -10, hoops: 6, creteGood: 25, slough: -5, perSec: 3, done: 200, rate: 2.4
+  };
+  const DOME_STAGES = [
+    ["Inflate the Airform", "Hold to run the blower. Keep the pressure in the green!", "The Airform is a big fabric balloon. Blower fans keep it inflated until the concrete is done."],
+    ["Spray the foam", "Point and hold to spray foam inside. Get every part to about 3 inches.", "Polyurethane foam is sprayed on the inside of the Airform. It insulates the dome."],
+    ["Hang the rebar", "Tap when the marker lines up with the glowing spot.", "Steel rebar is hooked into the foam in hoops and verticals, so the concrete is strong."],
+    ["Spray the shotcrete", "Point and hold to cover the rebar. Start at the bottom: it can't stick above a bare spot!", "Shotcrete is concrete sprayed through a hose. It covers the rebar from the inside."]
+  ];
+
+  function startDome() {
+    show("gPlay");
+    track("game-start-bonus-2", "Started Build a dome");
+    const canvas = dlg.querySelector("#gCanvas");
+    G = {
+      lvl: 12, canvas, ctx: canvas.getContext("2d"), w: 0, h: 0, s: 1, p: { x: 0, y: 0, tx: null, ty: null, dir: 1, step: 0 }, keys: {}, pointer: false,
+      stage: 0, st: 0, banner: 3.2, hold: false, aim: Math.PI / 2, air: 0.2, green: 0, overs: 0, isOver: false, gust: 3, fan: 0,
+      foam: Array(DOME.segs).fill(0), crete: Array(DOME.segs).fill(0), hoops: [], marker: 0, mdir: 1, tries: 0, sloughs: 0, sloughT: 0,
+      parts: [0, 0, 0, 0], finished: [false, false, false, false],
+      fx: [], score: 0, quizRight: 0, quizzes: 0, t: 0, paused: false, last: performance.now(), done: false, intro: 0, prevKeys: {}
+    };
+    // Six hoops, spread up the dome; each shows on both sides of the cross-section.
+    G.hoops = [0.12, 0.25, 0.38, 0.52, 0.66, 0.82].map(f => ({ th: f * Math.PI / 2, placed: false }));
+    walkSize();
+    begin(() => walkSize());
+    const aimAt = e => { const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, g = domeGeo(); G.aim = clamp(Math.atan2(g.gy - y, x - g.cx), 0, Math.PI); };
+    canvas.onpointerdown = e => { if (!G || G.paused || G.done) return; canvas.setPointerCapture(e.pointerId); aimAt(e); G.hold = true; if (G.stage === 2 && !G.banner) placeHoop(); };
+    canvas.onpointermove = e => { if (G && G.hold) aimAt(e); };
+    canvas.onpointerup = canvas.onpointercancel = () => { if (G) G.hold = false; };
+    G.extraKeys = [["keydown", e => { if (e.key === " ") { e.preventDefault(); if (!e.repeat) { G.hold = true; if (G.stage === 2 && !G.banner) placeHoop(); } } }], ["keyup", e => { if (e.key === " ") G.hold = false; }]];
+    G.extraKeys.forEach(([t, f]) => window.addEventListener(t, f));
+  }
+  // The dome's cross-section: half an ellipse sitting on the ring foundation.
+  function domeGeo() {
+    // Leave room on the right for the blower; on a tall phone, lift the ground so the dome sits mid-screen.
+    const { w, h, s } = G, gy = h * (h > w ? 0.68 : 0.84), rx = Math.min(w / 2 - 50 * s, (gy - 70 * s) / 0.85), ry = rx * 0.85;
+    return { cx: w / 2, gy, rx, ry, inch: Math.max(3, rx / 32) }; // inch: how many pixels a layer inch is drawn
+  }
+  const domePt = (th, inset = 0) => { const g = domeGeo(); return { x: g.cx + (g.rx - inset) * Math.cos(th), y: g.gy - (g.ry - inset) * Math.sin(th) }; };
+  const segOf = th => clamp(Math.floor(th / Math.PI * DOME.segs), 0, DOME.segs - 1);
+  // The neighbor nearer the ground (for the bottom-up shotcrete rule); the two base pieces have none.
+  const below = i => i < DOME.segs / 2 ? i - 1 : i + 1 >= DOME.segs ? -1 : i + 1;
+  const domeLimits = () => [DOME.inflate, DOME.foam, DOME.rebar, DOME.crete][G.stage];
+
+  function placeHoop() {
+    const target = G.hoops.find(h => !h.placed); if (!target) return;
+    const off = Math.min(Math.abs(G.marker - target.th), Math.abs(G.marker - (Math.PI - target.th))) * 180 / Math.PI;
+    const p = domePt(G.marker, 8 * G.s);
+    if (off <= 4) { target.placed = true; G.score += DOME.perfect; G.parts[2] += DOME.perfect; float(p.x, p.y - 20 * G.s, `Perfect! +${DOME.perfect}`, "#1B998B"); confetti(p.x, p.y, "#8B3A3A"); }
+    else if (off <= 10) { target.placed = true; G.score += DOME.ok; G.parts[2] += DOME.ok; float(p.x, p.y - 20 * G.s, `Good +${DOME.ok}`, "#0B3954"); }
+    else { G.score += DOME.miss; G.parts[2] += DOME.miss; float(p.x, p.y - 20 * G.s, `Missed ${DOME.miss}`, "#C0392B"); }
+    if (G.hoops.every(h => h.placed)) nextDomeStage(true);
+    hud();
+  }
+
+  function nextDomeStage(finished) {
+    const left = Math.max(0, Math.round(domeLimits() - G.st));
+    G.finished[G.stage] = finished;
+    // How the sprayed stages came out.
+    if (G.stage === 1 || G.stage === 3) {
+      const layer = G.stage === 1 ? G.foam : G.crete, good = G.stage === 1 ? DOME.good : DOME.creteGood;
+      let pts = 0; layer.forEach(v => { pts += v >= 2.5 && v <= 4 ? good : v > 4 ? DOME.thick : 0; });
+      G.score += pts; G.parts[G.stage] += pts;
+    }
+    if (finished) { const b = left * DOME.perSec; G.score += b; G.parts[G.stage] += b; if (b) float(G.w / 2, G.h * 0.3, `${left} s to spare! +${b}`, "#1B998B"); }
+    G.hold = false;
+    if (G.stage === 3) return finishDome();
+    G.stage++; G.st = 0; G.banner = 3.2; G.marker = 0; G.mdir = 1;
+    hud();
+  }
+
+  function updateDome(dt) {
+    const s = G.s;
+    G.t += dt; G.fan += dt * (G.hold || G.stage > 0 ? 20 : 2);
+    G.fx = G.fx.filter(f => (f.t -= dt) > 0);
+    G.fx.forEach(f => { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += (f.g || 0) * dt; });
+    // Keyboard aim: left and right swing the nozzle.
+    if (G.keys.l) G.aim = Math.min(Math.PI, G.aim + dt * 1.8);
+    if (G.keys.r) G.aim = Math.max(0, G.aim - dt * 1.8);
+    if (G.banner > 0) { G.banner = Math.max(0, G.banner - dt); hud(); return; }
+    G.st += dt;
+    const limit = domeLimits();
+    if (G.stage === 0) {
+      // The blower pushes air in; the Airform leaks a little, and gusts of wind push it in.
+      G.air += (G.hold ? 0.32 : -0.07) * dt;
+      if ((G.gust -= dt) <= 0) { G.air -= 0.08 + Math.random() * 0.1; G.gust = 2.5 + Math.random() * 3; float(G.w * 0.2, G.h * 0.25, "💨 Gust!", "#4A4A4A"); }
+      G.air = clamp(G.air, 0.1, 1.35);
+      const inGreen = G.air >= 0.9 && G.air <= 1.1, over = G.air > 1.15;
+      if (inGreen) { G.green += dt; G.score += DOME.perGreen * dt; G.parts[0] += DOME.perGreen * dt; }
+      if (over && !G.isOver) { G.overs++; G.score += DOME.over; G.parts[0] += DOME.over; float(G.w / 2, G.h * 0.3, `Too much pressure! ${DOME.over}`, "#C0392B"); }
+      G.isOver = over;
+      if (G.green >= DOME.greenNeed) return nextDomeStage(true);
+    } else if (G.stage === 1 || G.stage === 3) {
+      if (G.hold) {
+        const layer = G.stage === 1 ? G.foam : G.crete, i = segOf(G.aim), b = below(i), g = domeGeo();
+        const base = (G.stage === 3 ? G.foam[i] : 0) * g.inch;
+        const p = domePt(G.aim, base + layer[i] * g.inch);
+        if (G.stage === 3 && b >= 0 && G.crete[b] < 1.5) {
+          // Shotcrete won't stick above a bare spot: it sloughs off.
+          G.sloughT -= dt;
+          if (G.sloughT <= 0) { G.sloughs++; G.score += DOME.slough; G.parts[3] += DOME.slough; float(p.x, p.y + 10 * s, `It sloughed off! ${DOME.slough}`, "#C0392B"); G.sloughT = 0.8; }
+          if (Math.random() < dt * 20) G.fx.push({ kind: "dot", x: p.x, y: p.y, vx: (Math.random() - 0.5) * 40, vy: 20, g: 500, t: 0.6, color: "#9E9E9E" });
+        } else {
+          layer[i] += DOME.rate * dt;
+          if (i > 0) layer[i - 1] += DOME.rate * 0.15 * dt;
+          if (i < DOME.segs - 1) layer[i + 1] += DOME.rate * 0.15 * dt;
+          if (Math.random() < dt * 30) G.fx.push({ kind: "dot", x: g.cx + (p.x - g.cx) * (0.6 + Math.random() * 0.4), y: g.gy + (p.y - g.gy) * (0.6 + Math.random() * 0.4), vx: 0, vy: 0, t: 0.25, color: G.stage === 1 ? "#F2D16B" : "#8C8C8C" });
+        }
+      }
+      const layer = G.stage === 1 ? G.foam : G.crete;
+      if (layer.every(v => v >= 2.5)) return nextDomeStage(true);
+    } else {
+      // The rebar marker sweeps back and forth over the dome, a little faster with each hoop.
+      const speed = 1.1 + G.hoops.filter(h => h.placed).length * 0.15;
+      G.marker += G.mdir * speed * dt;
+      if (G.marker > Math.PI) { G.marker = Math.PI; G.mdir = -1; } if (G.marker < 0) { G.marker = 0; G.mdir = 1; }
+    }
+    if (G.st >= limit) nextDomeStage(false);
+    hud();
+  }
+
+  function drawDome() {
+    const { ctx, w, h, s } = G, g = domeGeo(), { cx, gy, rx, ry, inch } = g;
+    // Sky and ground.
+    const sky = ctx.createLinearGradient(0, 0, 0, gy);
+    sky.addColorStop(0, "#9ED8F5"); sky.addColorStop(1, "#E4F4FB");
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#B9A27C"; ctx.fillRect(0, gy, w, h - gy);
+    // A few clouds drifting by.
+    ctx.fillStyle = "rgba(255,255,255,.85)";
+    for (let i = 0; i < 4; i++) { const x = ((i * 157 + G.t * (8 + i * 3)) % (w + 120 * s)) - 60 * s, y = gy * (0.12 + i * 0.09); ctx.beginPath(); ctx.ellipse(x, y, 30 * s, 10 * s, 0, 0, 7); ctx.ellipse(x + 18 * s, y - 6 * s, 18 * s, 10 * s, 0, 0, 7); ctx.fill(); }
+    // The ring foundation, with rebar dowels sticking up.
+    ctx.fillStyle = "#A6A6A6"; ctx.fillRect(cx - rx - 10 * s, gy - 4 * s, 22 * s, 16 * s); ctx.fillRect(cx + rx - 12 * s, gy - 4 * s, 22 * s, 16 * s);
+    // The Airform: saggy until it's full of air.
+    const shape = G.stage === 0 ? clamp(G.air, 0.15, 1.1) : 1;
+    ctx.save();
+    ctx.beginPath(); ctx.ellipse(cx, gy, rx, ry * shape, 0, Math.PI, 2 * Math.PI); ctx.closePath();
+    ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fill();
+    ctx.strokeStyle = G.stage === 0 && G.air > 1.15 ? "#C0392B" : "#D7D7D7"; ctx.lineWidth = 4 * s; ctx.stroke();
+    ctx.restore();
+    if (G.stage === 0 && shape < 0.85) { ctx.strokeStyle = "rgba(0,0,0,.12)"; ctx.lineWidth = 1; for (let i = 1; i < 6; i++) { const th = i / 6 * Math.PI; ctx.beginPath(); ctx.moveTo(cx + rx * 0.9 * Math.cos(th), gy - ry * shape * 0.9 * Math.sin(th)); ctx.lineTo(cx + rx * 0.7 * Math.cos(th + 0.15), gy - ry * shape * 0.7 * Math.sin(th + 0.15)); ctx.stroke(); } }
+    // Layers inside: foam, rebar, shotcrete.
+    const band = (th0, th1, in0, in1, color) => {
+      ctx.fillStyle = color; ctx.beginPath();
+      for (let k = 0; k <= 6; k++) { const th = th0 + (th1 - th0) * k / 6, p = domePt(th, in0); k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); }
+      for (let k = 6; k >= 0; k--) { const th = th0 + (th1 - th0) * k / 6, p = domePt(th, in1); ctx.lineTo(p.x, p.y); }
+      ctx.closePath(); ctx.fill();
+    };
+    const seg = Math.PI / DOME.segs;
+    for (let i = 0; i < DOME.segs; i++) {
+      const f = G.foam[i], c = G.crete[i];
+      if (f > 0) band(i * seg, (i + 1) * seg, 0, Math.min(f, 6) * inch, f > 4 ? "#F4A259" : f >= 2.5 ? "#F2D16B" : "#F7E6A8");
+      if (c > 0) band(i * seg, (i + 1) * seg, Math.min(f, 6) * inch, (Math.min(f, 6) + Math.min(c, 6)) * inch, c > 4 ? "#6E6E6E" : c >= 2.5 ? "#8C8C8C" : "#B5B5B5");
+    }
+    const hoopInset = th => (Math.min(G.foam[segOf(th)], 6) + 0.8) * inch;
+    G.hoops.forEach(hp => {
+      [hp.th, Math.PI - hp.th].forEach(th => {
+        const p = domePt(th, hoopInset(th));
+        if (hp.placed) { ctx.fillStyle = "#8B3A3A"; ctx.beginPath(); ctx.arc(p.x, p.y, 4 * s, 0, 7); ctx.fill(); }
+        else if (G.stage === 2 && hp === G.hoops.find(x => !x.placed)) { ctx.fillStyle = `rgba(255,200,87,${0.5 + 0.4 * Math.sin(G.t * 8)})`; ctx.beginPath(); ctx.arc(p.x, p.y, 9 * s, 0, 7); ctx.fill(); }
+      });
+    });
+    if (G.hoops.every(hp => hp.placed)) { // vertical bars once the hoops are up
+      ctx.strokeStyle = "rgba(139,58,58,.6)"; ctx.lineWidth = 2 * s; ctx.beginPath();
+      for (let k = 0; k <= 30; k++) { const th = k / 30 * Math.PI, p = domePt(th, hoopInset(th)); k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); }
+      ctx.stroke();
+    }
+    // The blower box by the door.
+    const bx = cx + rx + 26 * s, by = gy - 22 * s;
+    ctx.fillStyle = "#2D9CDB"; roundRect(bx - 16 * s, by - 16 * s, 32 * s, 32 * s, 6 * s); ctx.fill();
+    ctx.save(); ctx.translate(bx, by); ctx.rotate(G.fan); ctx.fillStyle = "#fff";
+    for (let i = 0; i < 3; i++) { ctx.rotate(Math.PI * 2 / 3); ctx.beginPath(); ctx.ellipse(0, -6 * s, 3 * s, 7 * s, 0, 0, 7); ctx.fill(); }
+    ctx.restore();
+    // The crew member inside, and the nozzle aim on the spraying stages.
+    drawPerson(cx, gy - 12 * s, "#FFC857", player.sex === "F", "You", 0, Math.cos(G.aim) >= 0 ? 1 : -1, true);
+    if ((G.stage === 1 || G.stage === 3) && !G.banner) {
+      const layer = G.stage === 1 ? G.foam : G.crete, i = segOf(G.aim), p = domePt(G.aim, (Math.min(G.foam[i], 6) + (G.stage === 3 ? Math.min(G.crete[i], 6) : 0)) * inch + 4 * s);
+      ctx.strokeStyle = G.hold ? (G.stage === 1 ? "#E0B83A" : "#6E6E6E") : "rgba(11,57,84,.35)"; ctx.lineWidth = (G.hold ? 4 : 2) * s; ctx.setLineDash(G.hold ? [] : [6 * s, 6 * s]);
+      ctx.beginPath(); ctx.moveTo(cx, gy - 28 * s); ctx.lineTo(p.x, p.y); ctx.stroke(); ctx.setLineDash([]);
+      // Thickness readout for the piece you're aiming at.
+      ctx.font = `700 ${Math.round(12 * s)}px "DM Sans", sans-serif`; ctx.textAlign = "center"; ctx.fillStyle = "#0B3954";
+      ctx.fillText(`${layer[i].toFixed(1)} in`, p.x + (cx - p.x) * 0.25, p.y + (gy - p.y) * 0.25);
+    }
+    if (G.stage === 2 && !G.banner) { const p = domePt(G.marker, -10 * s); ctx.fillStyle = "#0B3954"; ctx.beginPath(); ctx.arc(p.x, p.y, 7 * s, 0, 7); ctx.fill(); ctx.strokeStyle = "#0B3954"; ctx.lineWidth = 2 * s; ctx.beginPath(); ctx.moveTo(p.x, p.y); const q = domePt(G.marker, 30 * s); ctx.lineTo(q.x, q.y); ctx.stroke(); }
+    // Pressure gauge for the Airform.
+    if (G.stage === 0) {
+      const gx = w - 30 * s, gh = Math.min(200 * s, gy * 0.6), gtop = 50 * s, val = v => gtop + gh * (1 - v / 1.35);
+      ctx.fillStyle = "#fff"; roundRect(gx - 12 * s, gtop - 6 * s, 24 * s, gh + 12 * s, 8 * s); ctx.fill();
+      ctx.fillStyle = "#BDE7D7"; ctx.fillRect(gx - 9 * s, val(1.1), 18 * s, val(0.9) - val(1.1));
+      ctx.fillStyle = "#F6C1B8"; ctx.fillRect(gx - 9 * s, val(1.35), 18 * s, val(1.15) - val(1.35));
+      ctx.fillStyle = G.air > 1.15 ? "#C0392B" : G.air >= 0.9 && G.air <= 1.1 ? "#1B998B" : "#0B3954";
+      ctx.fillRect(gx - 12 * s, val(G.air) - 2 * s, 24 * s, 4 * s);
+      ctx.font = `700 ${Math.round(10 * s)}px "DM Sans", sans-serif`; ctx.textAlign = "center"; ctx.fillStyle = "#0B3954"; ctx.fillText("Air", gx, gtop - 10 * s);
+      // Progress toward a steady Airform.
+      const pw = Math.min(220 * s, w * 0.6), px = w / 2 - pw / 2, py = 24 * s;
+      ctx.fillStyle = "rgba(255,255,255,.8)"; roundRect(px, py, pw, 10 * s, 5 * s); ctx.fill();
+      ctx.fillStyle = "#1B998B"; roundRect(px, py, pw * Math.min(1, G.green / DOME.greenNeed), 10 * s, 5 * s); ctx.fill();
+    }
+    // Stage banner between steps.
+    if (G.banner > 0) {
+      const [title, how, fact] = DOME_STAGES[G.stage];
+      ctx.fillStyle = "rgba(255,255,255,.92)"; const bw = Math.min(w - 24 * s, 420 * s), bh = 96 * s; roundRect(w / 2 - bw / 2, h * 0.18, bw, bh, 14 * s); ctx.fill();
+      ctx.textAlign = "center"; ctx.fillStyle = "#0B3954"; ctx.font = `800 ${Math.round(18 * s)}px "Bricolage Grotesque", Georgia, serif`;
+      ctx.fillText(`Step ${G.stage + 1}: ${title}`, w / 2, h * 0.18 + 28 * s);
+      ctx.font = `600 ${Math.round(12 * s)}px "DM Sans", sans-serif`; ctx.fillStyle = "#1C2B36";
+      wrapText(how, w / 2, h * 0.18 + 50 * s, bw - 24 * s, 15 * s);
+      ctx.fillStyle = "#4A4A4A"; ctx.font = `italic ${Math.round(11 * s)}px "DM Sans", sans-serif`;
+      wrapText(fact, w / 2, h * 0.18 + 80 * s, bw - 24 * s, 13 * s);
+    }
+    drawFx();
+  }
+  function wrapText(text, x, y, maxW, lh) {
+    const words = text.split(" "); let line = "", yy = y;
+    words.forEach(wd => { const t = line ? line + " " + wd : wd; if (G.ctx.measureText(t).width > maxW && line) { G.ctx.fillText(line, x, yy); line = wd; yy += lh; } else line = t; });
+    if (line) G.ctx.fillText(line, x, yy);
+  }
+
+  function finishDome() {
+    const all = G.finished.every(Boolean);
+    if (all) { G.score += DOME.done; }
+    const r = v => Math.round(v), good = l => l.filter(v => v >= 2.5 && v <= 4).length;
+    results({ total: Math.max(0, r(G.score)), secs: Math.round(G.t), right: G.hoops.filter(h => h.placed).length, wrong: G.overs + G.sloughs,
+      note: all ? null : "The dome is up, but a step ran out of time. Try again for the finishing bonus!" }, "🏗️", all ? "Dome finished!" : "Almost there!", [
+      ["Airform", `${r(G.parts[0])} pts${G.overs ? ` (${G.overs} too much pressure)` : ""}`], ["Foam", `${good(G.foam)}/${DOME.segs} just right (${r(G.parts[1])} pts)`],
+      ["Rebar hoops", `${G.hoops.filter(h => h.placed).length}/${DOME.hoops} (${r(G.parts[2])} pts)`], ["Shotcrete", `${good(G.crete)}/${DOME.segs} just right (${r(G.parts[3])} pts)`],
+      ["Every step finished", all ? `+${DOME.done}` : "Not this time"]]);
   }
 
   /* ---------- Finish ---------- */

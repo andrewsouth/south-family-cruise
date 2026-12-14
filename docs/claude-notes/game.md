@@ -137,3 +137,17 @@ families (Andrew, 2026-12-14). The walkers are the South kids (names in the data
 the camera so their name tags don't overlap, and `kidX` moves the player right to leave room for them.
 Taps (2026-12-14, Andrew): every tap jumps, and a tap near an animal also spots it, so spotting never costs a jump.
 The tap area is at least 48 points around each animal (44 x size x scale for big ones).
+
+### Bonus 2: Build a dome (2026-12-14)
+Andrew picked this over fishing, huckleberry picking, or a memory match. A cross-section of a monolithic dome, built in
+four timed steps, each with a banner (what to do, plus a one-line fact):
+1. Inflate the Airform (25 s): hold to run the blower; air leaks and wind gusts push it down. Keep it in the green band
+   for 8 s total (+12 a second). Over the red line: -20 each time.
+2. Spray the foam (30 s): point and hold; 12 pieces around the dome. 2.5 to 4 inches: +20 a piece; over 4: -10.
+3. Hang the rebar (25 s): a marker sweeps over the dome, faster with each hoop; tap when it lines up with the glowing
+   spot. Within 4 degrees +30, within 10 +15, else -10 and try again. 6 hoops.
+4. Spray the shotcrete (35 s): like the foam, but bottom-up: spraying above a piece with under 1.5 inches sloughs off
+   (-5). 2.5 to 4 inches: +25 a piece.
+Finishing a step early: +3 a second; all four finished: +200. A perfect autopilot scored 1,259 in 47 s.
+No family details, so nothing is in the encrypted data. Andrew knows domes far better than this: ask him to check the
+steps and facts (`DOME_STAGES`).
