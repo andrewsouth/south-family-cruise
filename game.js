@@ -5,6 +5,7 @@
    Level 4: a sea day: cousins play hide-and-seek around Wonder of the Seas; find them and get to family dinner by 5:00.
    Level 5: snorkel off CocoCay: spot sea life for a field guide, watch your air, open treasure chests, and visit cousins on floats.
    Level 6: the family photo on the last night: line everyone up in T-shirt order before sunset.
+   Bonus games (always open): Walk to school, a side-scroller through the woods spotting animals from a family song.
    All names come from the decrypted site data (D.familyNumbers, and D.profiles once the form answers are in),
    so this public file holds no family details. Scores go to a Google Sheet through an Apps Script web app
    (D.game.leaderboardUrl, kept in the encrypted data; the script is tools/leaderboard.gs); without one they stay on this device. */
@@ -20,6 +21,10 @@
     { icon: "✈️", name: "Get to Miami", ready: true, goal: 800, go: "Take off for Miami" },
     { icon: "🐬", name: "Nassau", ready: true, goal: 1000, go: "Head into Nassau" }, { icon: "🚢", name: "The ship", ready: true, goal: 1200, go: "Explore the ship" }, { icon: "🏖️", name: "CocoCay", ready: true, goal: 900, go: "Go snorkeling" }, { icon: "📸", name: "Family photo", ready: true, goal: 1500, go: "Line up for the photo" }
   ];
+  // Bonus games: always open, with their own leaderboards (numbered from 11 so they never clash with a level).
+  const BONUS = [{ id: 11, icon: "🌲", name: "Walk to school", go: "Start walking" }];
+  const lvInfo = l => l > 10 ? BONUS.find(b => b.id === l) : LEVELS[l - 1];
+  const lvName = l => l > 10 ? `Bonus: ${lvInfo(l).name}` : `Level ${l}`;
   const FLIGHT = { secs: 75, bag: 10, storm: -50, quiz: 100, smooth: 200, stops: 5, planeY: 2 / 3 }; // planeY: a third of the way up, clear of a steering thumb
   const PTS = { first: 100, second: 50, later: 25, wrong: -25, bonus: 50, perSecond: 3 };
   const COLORS = ["#FF6B5B", "#1B998B", "#2D9CDB", "#8E7CC3", "#F4A259", "#E56B9F", "#5DA34B", "#0B3954", "#C9A227", "#6B8E9E"];
@@ -117,7 +122,7 @@
     },
     localBoard() {
       const levels = {};
-      LEVELS.forEach((_, i) => { const rows = this.local().filter(r => (r.level || 1) === i + 1); levels[i + 1] = { top: this.best(rows).slice(0, 15), games: rows.length, local: true }; });
+      [...LEVELS.map((_, i) => i + 1), ...BONUS.map(b => b.id)].forEach(l => { const rows = this.local().filter(r => (r.level || 1) === l); levels[l] = { top: this.best(rows).slice(0, 15), games: rows.length, local: true }; });
       return { levels };
     },
     async top() { return this.url ? (await fetch(this.url)).json() : this.localBoard(); },
@@ -147,17 +152,20 @@
     const onBoard = (boardFor(board, lvl)?.top || []).filter(r => r.player === label).map(r => Number(r.score));
     return Math.max(0, ...mine, ...onBoard);
   }
-  const goalMet = (label, lvl) => !!LEVELS[lvl - 1].goal && bestFor(label, lvl) >= LEVELS[lvl - 1].goal;
-  const canPlay = (label, lvl) => LEVELS[lvl - 1].ready && (lvl === 1 || (!!label && goalMet(label, lvl - 1)));
+  const goalMet = (label, lvl) => !!lvInfo(lvl).goal && bestFor(label, lvl) >= LEVELS[lvl - 1].goal;
+  const canPlay = (label, lvl) => lvl > 10 || LEVELS[lvl - 1].ready && (lvl === 1 || (!!label && goalMet(label, lvl - 1)));
   function levelsHTML(label) {
     return `<div class="rg-levels">${LEVELS.map((L, i) => {
       const lvl = i + 1, play = canPlay(label, lvl), prev = LEVELS[i - 1];
       const note = play ? "Play now" : L.ready ? `🔒 Score ${prev.goal.toLocaleString()} in Level ${i} to unlock`
         : prev.goal && label && goalMet(label, i) ? "🔓 Unlocked! Opens soon" : lvl === LEVELS.length ? "🔒 To be announced" : "🔒 Coming soon";
       return `<button type="button" data-lvl="${lvl}" ${play ? "" : "disabled"} aria-pressed="${lvl === level}" class="rg-lv ${lvl === level ? "now" : play ? "open" : "locked"}"><span>Level ${lvl}</span><b>${L.icon} ${L.name}</b><small>${note}</small></button>`;
-    }).join("")}</div>`;
+    }).join("")}</div>
+      <p class="rg-kicker rg-bonus-head">Bonus games</p><div class="rg-levels">${BONUS.map(b =>
+        `<button type="button" data-lvl="${b.id}" aria-pressed="${b.id === level}" class="rg-lv ${b.id === level ? "now" : "open"}"><span>Bonus</span><b>${b.icon} ${b.name}</b><small>Play anytime</small></button>`).join("")}</div>`;
   }
   function howHTML() {
+    if (level === 11) return walkHow();
     const next = LEVELS[level], goal = LEVELS[level - 1].goal;
     const tail = next ? `Score <b>${goal.toLocaleString()}</b> to unlock Level ${level + 1}: ${next.name}.` : `Score <b>${goal.toLocaleString()}</b> to be a Great South Roundup champion! 🏆`;
     const head = `<p class="rg-kicker">Level ${level}: ${LEVELS[level - 1].name}</p>`;
@@ -218,6 +226,20 @@
         <p class="rg-muted">Drag left and right to steer (arrow keys work too). ${tail}</p>`;
   }
 
+  function walkHow() {
+    const W = D.walkToSchool || {};
+    return `<p class="rg-kicker">Bonus game: Walk to school</p>
+        ${W.intro ? `<p>${esc(W.intro)}</p>` : ""}
+        <ul>
+          <li>🦘 Tap anywhere (or press space) to jump logs, rocks, stumps, fences, and puddles. Three bumps and you're tardy!</li>
+          <li>👆 Tap an animal to spot it: <b>+${WALK.spot}</b>, and <b>+${WALK.kind}</b> more for a new kind</li>
+          <li>🎵 Spot every animal in the song: <b>+${WALK.song}</b></li>
+          <li>🫐 Huckleberries <b>+${WALK.berry}</b></li>
+          <li>🏫 Make it to school: <b>+${WALK.school}</b>, plus <b>+${WALK.heart}</b> for each heart left</li>
+        </ul>
+        <p class="rg-muted">The trail gets faster as you go. On a keyboard, press down (or S) to spot the closest animal.</p>`;
+  }
+
   /* ---------- Dialog shell ---------- */
   function ensureDialog() {
     if (dlg) return;
@@ -261,12 +283,12 @@
       player = chosen();
       const label = player && player.label;
       if (!canPlay(label, level)) level = 1;
-      go.disabled = !player; go.textContent = LEVELS[level - 1].go;
+      go.disabled = !player; go.textContent = lvInfo(level).go;
       el.querySelector("#gHow").innerHTML = howHTML();
       el.querySelector("#gLevels").innerHTML = levelsHTML(label);
       el.querySelector("#gLevels").querySelectorAll("[data-lvl]").forEach(b => b.onclick = () => { level = Number(b.dataset.lvl); refresh(); });
       const box = el.querySelector("#gBoard");
-      el.querySelector("#gBoardHead").textContent = `🏆 Level ${level} leaderboard`;
+      el.querySelector("#gBoardHead").textContent = `🏆 ${lvName(level)} leaderboard`;
       box.innerHTML = board ? boardHTML(boardFor(board, level), label) : `<p class="rg-muted">${boardErr ? "Couldn't reach the leaderboard right now." : "Loading the leaderboard..."}</p>`;
     };
     let boardErr = false;
@@ -275,7 +297,7 @@
     refresh();
     lb.top().then(d => { board = d; }).catch(() => { boardErr = true; }).then(() => { if (!G) refresh(); });
   }
-  const startLevel = () => [startGame, startFlight, startNassau, startShip, startReef, startPhoto][level - 1]();
+  const startLevel = () => level === 11 ? startWalk() : [startGame, startFlight, startNassau, startShip, startReef, startPhoto][level - 1]();
 
   /* ---------- Game ---------- */
   let G = null, raf = 0;
@@ -330,6 +352,7 @@
     window.removeEventListener("resize", G.onResize);
     if (G.ro) G.ro.disconnect();
     window.removeEventListener("keydown", G.onKey); window.removeEventListener("keyup", G.onKey);
+    if (G.onKey2) window.removeEventListener("keydown", G.onKey2);
     dlg.querySelector("#gQuiz").classList.add("hidden");
     G = null;
   }
@@ -384,7 +407,7 @@
   function loop(now) {
     if (!G) return;
     const dt = Math.min(0.05, (now - G.last) / 1000); G.last = now;
-    const [step, paint] = [[update, draw], [updateFlight, drawFlight], [updateNassau, drawNassau], [updateShip, drawShip], [updateReef, drawReef], [updatePhoto, drawPhoto]][G.lvl - 1];
+    const [step, paint] = G.lvl === 11 ? [updateWalk, drawWalk] : [[update, draw], [updateFlight, drawFlight], [updateNassau, drawNassau], [updateShip, drawShip], [updateReef, drawReef], [updatePhoto, drawPhoto]][G.lvl - 1];
     if (!G.paused && !G.done) step(dt);
     paint();
     raf = requestAnimationFrame(loop);
@@ -524,7 +547,8 @@
   let hudLast = "";
   function hud() {
     if (!G) return;
-    const parts = G.lvl === 6 ? [`📸 ${G.placed}/${G.total}`, `⭐ ${G.score.toLocaleString()}`, `🌅 ${mmss(Math.max(0, PHOTO.secs - G.t))}`]
+    const parts = G.lvl === 11 ? [`🐾 ${G.spotted}`, `⭐ ${G.score.toLocaleString()}`, G.hearts > 0 ? "❤️".repeat(G.hearts) : "💔"]
+      : G.lvl === 6 ? [`📸 ${G.placed}/${G.total}`, `⭐ ${G.score.toLocaleString()}`, `🌅 ${mmss(Math.max(0, PHOTO.secs - G.t))}`]
       : G.lvl === 2 ? [`🧳 ${G.bags}`, `⭐ ${G.score.toLocaleString()}`, `🛬 ${mmss(Math.max(0, FLIGHT.secs - G.t))}`]
       : G.lvl === 5 ? [`📖 ${G.guide.size}/${CREATURES.length}`, `⭐ ${G.score.toLocaleString()}`, `⏱ ${mmss(Math.max(0, REEF.secs - G.t))}`]
       : G.lvl === 4 ? [`🙈 ${G.found}/${G.hiders.length}`, `⭐ ${G.score.toLocaleString()}`, `${clockMin() >= 16 * 60 ? "🍽️" : "🕗"} ${clockText(clockMin())}`]
@@ -1464,6 +1488,217 @@
       ["Everyone in the picture", all ? `+${PHOTO.all}` : "Not this time"], ["Before sunset", all ? `${mmss(left)} left (+${timeBonus})` : "Too dark!"]]);
   }
 
+  /* ---------- Bonus: Walk to school ---------- */
+  // A side-scroller: you walk to school through the woods with Grandpa (as a boy) and his sisters. You stay put and the
+  // trail rolls by. Tap (or press space or up) to jump logs, rocks, and puddles; tap an animal to spot it (or press down).
+  // The story, the song, and who walks with you come from the encrypted data (D.walkToSchool); the game works without it.
+  const CRITTERS = [ // [icon, name, in the song, where: field | tree | sky, how common, size]
+    ["🐿️", "Squirrel", true, "tree", 3, 0.8], ["🐑", "Sheep", true, "field", 3, 1], ["🐄", "Cattle", true, "field", 3, 1.15],
+    ["🦌", "Elk", true, "field", 2, 1.45], ["🦌", "Deer", true, "field", 3, 1], ["🐻", "Bear", true, "field", 1, 1.3], ["🫎", "Moose", true, "field", 1, 1.4],
+    ["🐇", "Rabbit", false, "field", 3, 0.8], ["🐴", "Horse", false, "field", 2, 1.2], ["🐕", "Dog", false, "field", 2, 0.9],
+    ["🦆", "Duck", false, "field", 2, 0.8], ["🐓", "Chicken", false, "field", 2, 0.8], ["🦅", "Eagle", false, "sky", 1, 1]
+  ];
+  const OBSTACLES = [ // [kind, width, height] in game units
+    ["log", 48, 20], ["rock", 30, 24], ["puddle", 64, 5], ["stump", 26, 30], ["fence", 16, 38]
+  ];
+  const WALK = { secs: 100, hearts: 3, spot: 10, kind: 25, song: 200, school: 200, heart: 50, berry: 5, speed0: 230, speed1: 430, jump: 580, gravity: 2100 };
+  const walkData = () => D.walkToSchool || {};
+
+  function startWalk() {
+    show("gPlay");
+    track("game-start-bonus-1", "Started Walk to school");
+    const canvas = dlg.querySelector("#gCanvas");
+    G = {
+      lvl: 11, canvas, ctx: canvas.getContext("2d"), w: 0, h: 0, s: 1, p: { x: 0, y: 0, tx: null, ty: null, dir: 1, step: 0 }, keys: {}, pointer: false,
+      kid: { up: 0, vy: 0 }, trail: [], obstacles: [], animals: [], berries: [], kinds: new Set(), spotted: 0, hits: 0, berryCount: 0,
+      hearts: WALK.hearts, hurt: 0, speed: WALK.speed0, dist: 0, nextObs: 2.2, nextAnimal: 0.8, nextBerry: 1.5, school: null, song: null,
+      fx: [], score: 0, quizRight: 0, quizzes: 0, t: 0, paused: false, last: performance.now(), done: false, intro: 3, prevKeys: {}
+    };
+    walkSize();
+    begin(() => { const ow = G.w; walkSize(); const k = G.w / ow; [...G.obstacles, ...G.animals, ...G.berries].forEach(o => { o.x *= k; }); if (G.school) G.school.x *= k; });
+    // Taps: an animal under your finger gets spotted; anywhere else is a jump.
+    canvas.onpointerdown = e => {
+      if (!G || G.paused || G.done) return;
+      const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+      const a = G.animals.filter(a => !a.spotted && Math.hypot(a.x - x, a.y - y) < 34 * G.s * a.size).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+      if (a) spotAnimal(a); else walkJump();
+    };
+    canvas.onpointermove = canvas.onpointerup = canvas.onpointercancel = null;
+    G.onKey2 = e => { if (e.key === " " && dlg.querySelector("#gQuiz").classList.contains("hidden")) { e.preventDefault(); if (e.type === "keydown" && !e.repeat) walkJump(); } };
+    window.addEventListener("keydown", G.onKey2);
+  }
+  // Bigger than the other levels on a phone, so the walkers and animals aren't tiny; the trail sits lower on wide screens.
+  function walkSize() { sizeCanvas(); G.s = clamp(Math.min(G.w / 340, G.h / 520), 0.9, 1.4); }
+  const walkGround = () => G.h * (G.h > G.w ? 0.76 : 0.82);
+  const walkHorizon = () => Math.max(G.h * 0.3, walkGround() - 250 * G.s); // where the meadow meets the hills
+  const kidX = () => Math.max(G.w * 0.3, 130 * G.s);
+  function walkJump() { if (G && G.kid.up === 0 && !G.done) G.kid.vy = WALK.jump * G.s; }
+
+  function spotAnimal(a) {
+    const s = G.s, fresh = !G.kinds.has(a.name);
+    a.spotted = true; G.spotted++; G.kinds.add(a.name);
+    const pts = WALK.spot + (fresh ? WALK.kind : 0);
+    G.score += pts; float(a.x, a.y - 24 * s, `+${pts} ${a.name}!`, "#0B3954"); confetti(a.x, a.y, "#FFC857");
+    if (fresh && a.inSong) {
+      // Sing the line of the song with this animal in it.
+      const line = (walkData().song || []).find(([, tags]) => (tags || []).includes(a.name));
+      G.song = { text: `🎵 ${line ? line[0] : `${a.name}! What a sight!`}`, t: 3.2 };
+      const all = CRITTERS.filter(c => c[2]).every(c => G.kinds.has(c[1]));
+      if (all) { G.score += WALK.song; float(G.w / 2, G.h * 0.3, `Every animal in the song! +${WALK.song}`, "#1B998B"); confetti(G.w / 2, G.h * 0.3, "#1B998B"); }
+    }
+    hud();
+  }
+
+  function updateWalk(dt) {
+    const s = G.s, gy = walkGround(), kx = kidX(), k = G.kid;
+    G.t += dt; G.intro = Math.max(0, G.intro - dt); G.hurt = Math.max(0, G.hurt - dt);
+    if (G.song) { G.song.t -= dt; if (G.song.t <= 0) G.song = null; }
+    // Keys: up (or W) jumps, down (or S) spots the closest animal on screen.
+    if (G.keys.u && !G.prevKeys.u) walkJump();
+    if (G.keys.d && !G.prevKeys.d) { const a = G.animals.filter(a => !a.spotted && a.x > 0 && a.x < G.w).sort((a, b) => Math.abs(a.x - kx) - Math.abs(b.x - kx))[0]; if (a) spotAnimal(a); }
+    G.prevKeys = { ...G.keys };
+    // The trail speeds up as you go.
+    G.speed = (WALK.speed0 + (WALK.speed1 - WALK.speed0) * Math.min(1, G.t / WALK.secs)) * s;
+    const v = G.speed * dt;
+    G.dist += v;
+    // Jumping.
+    if (k.up > 0 || k.vy > 0) { k.up += k.vy * dt; k.vy -= WALK.gravity * s * dt; if (k.up <= 0) { k.up = 0; k.vy = 0; } }
+    else G.p.step += dt * 12;
+    G.trail.push([G.dist, k.up]); while (G.trail.length && G.trail[0][0] < G.dist - G.w) G.trail.shift();
+    // New things on the trail.
+    const ending = G.t > WALK.secs - 3;
+    if ((G.nextObs -= dt) <= 0 && !ending) {
+      const [kind, ow, oh] = pick(OBSTACLES);
+      G.obstacles.push({ kind, x: G.w + 20 * s, w: ow * s, h: oh * s, hit: false });
+      G.nextObs = 0.9 + Math.random() * 1.4 - Math.min(0.3, G.t / WALK.secs * 0.3);
+    }
+    if ((G.nextAnimal -= dt) <= 0 && !ending) {
+      // Animals in the song that you haven't spotted turn up more often, so a good walker can find them all.
+      const missing = CRITTERS.filter(c => c[2] && !G.kinds.has(c[1]) && !G.animals.some(a => a.name === c[1]));
+      const c = missing.length && Math.random() < 0.2 ? pick(missing) : pick(CRITTERS.flatMap(c => Array(c[4]).fill(c)));
+      const [icon, name, inSong, where, , size] = c;
+      const hz = walkHorizon(), y = where === "sky" ? hz * (0.35 + Math.random() * 0.3) : where === "tree" ? gy - 92 * s : hz + 30 * s + Math.random() * (gy - hz - 70 * s);
+      G.animals.push({ icon, name, inSong, where, size, x: G.w + 40 * s, y, vx: where === "sky" ? 1.4 : 0.85, spotted: false, bob: Math.random() * 6 });
+      G.nextAnimal = 0.9 + Math.random() * 1.3;
+    }
+    if ((G.nextBerry -= dt) <= 0 && !ending) {
+      const high = Math.random() < 0.5, n = 1 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < n; i++) G.berries.push({ x: G.w + 20 * s + i * 22 * s, up: high ? 70 * s + Math.sin(i) * 10 * s : 12 * s, got: false });
+      G.nextBerry = 1.2 + Math.random() * 2;
+    }
+    if (G.t >= WALK.secs && !G.school) G.school = { x: G.w + 60 * s };
+    // Move everything along; check bumps and berries.
+    const foot = gy - k.up, half = 8 * s;
+    G.obstacles.forEach(o => {
+      o.x -= v;
+      const overlap = kx + half > o.x + 4 * s && kx - half < o.x + o.w - 4 * s;
+      if (overlap && !o.hit && k.up < o.h - 2 * s && !G.hurt) {
+        o.hit = true; G.hits++; G.hearts--; G.hurt = 1.2; k.vy = Math.max(k.vy, 0);
+        float(kx, foot - 60 * s, o.kind === "puddle" ? "Splash! -1 ❤️" : "Ouch! -1 ❤️", "#C0392B");
+        if (o.kind === "puddle") for (let i = 0; i < 10; i++) G.fx.push({ kind: "dot", x: kx, y: gy, vx: (Math.random() - 0.5) * 160, vy: -120 - Math.random() * 80, g: 400, t: 0.6, color: "#6FA8DC" });
+      }
+    });
+    G.obstacles = G.obstacles.filter(o => o.x + o.w > -20);
+    G.animals.forEach(a => { a.x -= v * a.vx; a.bob += dt * 3; });
+    G.animals = G.animals.filter(a => a.x > -50 * s);
+    G.berries.forEach(b => {
+      b.x -= v;
+      if (!b.got && Math.abs(b.x - kx) < 16 * s && Math.abs(k.up + 20 * s - b.up) < 30 * s) { b.got = true; G.berryCount++; G.score += WALK.berry; float(b.x, foot - 50 * s, `+${WALK.berry}`, "#6A4C93"); }
+    });
+    G.berries = G.berries.filter(b => b.x > -20 && !b.got);
+    if (G.school) { G.school.x -= v; if (G.school.x <= kx + 30 * s) return finishWalk(true); }
+    G.fx = G.fx.filter(f => (f.t -= dt) > 0);
+    G.fx.forEach(f => { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += (f.g || 0) * dt; });
+    hud();
+    if (G.hearts <= 0) finishWalk(false);
+  }
+
+  function drawWalk() {
+    const { ctx, w, h, s } = G, gy = walkGround(), kx = kidX(), d = G.dist, hz = walkHorizon();
+    // Morning sky, far mountains, and pines that roll by slower than the trail.
+    const sky = ctx.createLinearGradient(0, 0, 0, gy);
+    sky.addColorStop(0, "#9ED8F5"); sky.addColorStop(1, "#E4F4FB");
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#FFF3B0"; ctx.beginPath(); ctx.arc(w * 0.85, hz * 0.3, 18 * s, 0, 7); ctx.fill();
+    const hills = (speed, base, amp, color, step) => {
+      ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(0, gy);
+      for (let x = 0; x <= w + step; x += step) { const u = (x + d * speed) / step; ctx.lineTo(x, base - Math.abs(Math.sin(u * 1.3) + Math.sin(u * 0.7)) * amp); }
+      ctx.lineTo(w, gy); ctx.closePath(); ctx.fill();
+    };
+    hills(0.05, hz - 20 * s, 70 * s, "#A7B8C8", 60 * s);
+    hills(0.15, hz + 2 * s, 34 * s, "#7FA37A", 40 * s);
+    // Pine trees.
+    const tree = (x, base, size, color) => {
+      ctx.fillStyle = "#6B4226"; ctx.fillRect(x - 2 * size, base - 8 * size, 4 * size, 8 * size);
+      ctx.fillStyle = color;
+      for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(x, base - (30 - i * 2) * size - i * 9 * size); ctx.lineTo(x - (14 - i * 3) * size, base - 8 * size - i * 9 * size); ctx.lineTo(x + (14 - i * 3) * size, base - 8 * size - i * 9 * size); ctx.closePath(); ctx.fill(); }
+    };
+    const gap1 = 70 * s, off1 = (d * 0.4) % gap1;
+    for (let x = -off1, i = Math.floor(d * 0.4 / gap1); x < w + gap1; x += gap1, i++) tree(x, hz + 4 * s, s * (0.9 + ((i * 37) % 5) * 0.1), "#3F6E4A");
+    // Meadow and the dirt trail.
+    ctx.fillStyle = "#9CCB7A"; ctx.fillRect(0, hz, w, gy - hz);
+    ctx.fillStyle = "#C8A26B"; ctx.fillRect(0, gy, w, h - gy);
+    ctx.fillStyle = "rgba(107,66,38,.25)";
+    const gap2 = 46 * s, off2 = d % gap2;
+    for (let x = -off2; x < w + gap2; x += gap2) { ctx.beginPath(); ctx.ellipse(x, gy + 18 * s, 6 * s, 2 * s, 0, 0, 7); ctx.fill(); }
+    // Animals (with a tree for squirrels), each with a little name tag.
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    G.animals.forEach(a => {
+      if (a.where === "tree") tree(a.x, gy - 8 * s, 2.4 * s, "#2F5D3A");
+      ctx.globalAlpha = a.spotted ? 0.45 : 1;
+      ctx.font = `${Math.round(30 * s * a.size)}px sans-serif`;
+      const y = a.y + (a.where === "sky" ? Math.sin(a.bob) * 6 * s : 0);
+      ctx.fillText(a.icon, a.x, y);
+      ctx.font = `700 ${Math.round(10 * s)}px "DM Sans", sans-serif`; ctx.fillStyle = "#0B3954";
+      ctx.fillText(a.spotted ? `✓ ${a.name}` : a.name, a.x, y + 22 * s * a.size);
+      ctx.globalAlpha = 1;
+    });
+    // Huckleberries.
+    ctx.font = `${Math.round(16 * s)}px sans-serif`;
+    G.berries.forEach(b => ctx.fillText("🫐", b.x, gy - b.up));
+    // Obstacles.
+    G.obstacles.forEach(o => {
+      const x = o.x, y = gy - o.h;
+      if (o.kind === "log") { ctx.fillStyle = "#8B5A2B"; roundRect(x, y, o.w, o.h, o.h / 2); ctx.fill(); ctx.fillStyle = "#D9A86C"; ctx.beginPath(); ctx.ellipse(x + o.w - o.h / 3, y + o.h / 2, o.h / 3, o.h / 2.2, 0, 0, 7); ctx.fill(); }
+      else if (o.kind === "rock") { ctx.fillStyle = "#8C8C8C"; ctx.beginPath(); ctx.moveTo(x, gy); ctx.lineTo(x + o.w * 0.2, y + 4 * s); ctx.lineTo(x + o.w * 0.6, y); ctx.lineTo(x + o.w, gy); ctx.closePath(); ctx.fill(); }
+      else if (o.kind === "puddle") { ctx.fillStyle = "#6FA8DC"; ctx.beginPath(); ctx.ellipse(x + o.w / 2, gy + 2 * s, o.w / 2, 6 * s, 0, 0, 7); ctx.fill(); }
+      else if (o.kind === "stump") { ctx.fillStyle = "#7A4E24"; ctx.fillRect(x, y, o.w, o.h); ctx.fillStyle = "#D9A86C"; ctx.beginPath(); ctx.ellipse(x + o.w / 2, y, o.w / 2, 4 * s, 0, 0, 7); ctx.fill(); }
+      else { ctx.fillStyle = "#A0764A"; ctx.fillRect(x, y, 5 * s, o.h); ctx.fillRect(x + o.w - 5 * s, y, 5 * s, o.h); ctx.fillRect(x - 6 * s, y + 6 * s, o.w + 12 * s, 4 * s); ctx.fillRect(x - 6 * s, y + 20 * s, o.w + 12 * s, 4 * s); }
+    });
+    // The schoolhouse at the end.
+    if (G.school) {
+      const x = G.school.x, bw = 90 * s, bh = 60 * s;
+      ctx.fillStyle = "#C0392B"; ctx.fillRect(x, gy - bh, bw, bh);
+      ctx.fillStyle = "#7B241C"; ctx.beginPath(); ctx.moveTo(x - 8 * s, gy - bh); ctx.lineTo(x + bw / 2, gy - bh - 30 * s); ctx.lineTo(x + bw + 8 * s, gy - bh); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#FFF8EE"; ctx.fillRect(x + bw / 2 - 10 * s, gy - 30 * s, 20 * s, 30 * s);
+      ctx.font = `${Math.round(18 * s)}px sans-serif`; ctx.fillText("🔔", x + bw / 2, gy - bh - 12 * s);
+    }
+    // You, and the kids walking with you (they jump where you jumped).
+    ctx.textBaseline = "alphabetic";
+    const kids = walkData().kids || [], spacing = 30 * s;
+    kids.slice().reverse().forEach(([name, sex], ri) => {
+      const i = kids.length - ri, back = spacing * i, at = G.dist - back;
+      const rec = G.trail.find(r => r[0] >= at), up = rec ? rec[1] : 0;
+      drawPerson(kx - back, gy - 12 * s - up, ["#2D9CDB", "#E56B9F", "#8E7CC3", "#F4A259"][(i - 1) % 4], sex === "F", name || "", up ? 0 : G.p.step + i, 1, false);
+    });
+    if (!G.hurt || Math.floor(G.t * 10) % 2) drawPerson(kx, gy - 12 * s - G.kid.up, "#FFC857", player.sex === "F", "You", G.kid.up ? 0 : G.p.step, 1, true);
+    if (G.song) bubble(w / 2, h - 14 * s, G.song.text);
+    drawFx();
+    drawIntro("Off to school!");
+  }
+
+  function finishWalk(made) {
+    const song = CRITTERS.filter(c => c[2]), all = song.every(c => G.kinds.has(c[1]));
+    const arrive = made ? WALK.school + G.hearts * WALK.heart : 0;
+    const lines = walkData().song || [];
+    const extra = lines.length ? `<div class="rg-song"><p class="rg-kicker">🎵 ${esc(walkData().songTitle || "The song")}</p>${lines.map(([t, tags]) =>
+      `<p>${esc(t)}${(tags || []).length ? ` <span>${tags.map(n => `${G.kinds.has(n) ? "✅" : "⬜"} ${esc(n)}`).join(" ")}</span>` : ""}</p>`).join("")}</div>` : "";
+    results({ total: Math.max(0, G.score + arrive), secs: Math.round(G.t), right: G.kinds.size, wrong: G.hits, extra,
+      note: made ? null : `You ran out of hearts on the way to school. Watch for logs and puddles!` }, made ? "🏫" : "⏰", made ? "Made it to school!" : "Tardy!", [
+      ["Animals spotted", G.spotted], ["Kinds of animals", `${G.kinds.size}/${CRITTERS.length}`], ["Animals in the song", `${song.filter(c => G.kinds.has(c[1])).length}/${song.length}${all ? ` (+${WALK.song})` : ""}`],
+      ["Huckleberries", G.berryCount], ["Bumps", G.hits], [made ? `Made it to school (${G.hearts} ❤️ left)` : "Made it to school", made ? `+${arrive}` : "Not this time"]]);
+  }
+
   /* ---------- Finish ---------- */
   function finish() {
     const secs = Math.round(G.t), timeBonus = Math.max(0, PAR_SECONDS - secs) * PTS.perSecond;
@@ -1472,15 +1707,15 @@
   }
 
   function results(r, icon, title, rows) {
-    const g = G, lvl = g.lvl, L = LEVELS[lvl - 1], next = LEVELS[lvl], who = player;
+    const g = G, lvl = g.lvl, L = lvInfo(lvl), next = lvl > 10 ? null : LEVELS[lvl], who = player, bonus = lvl > 10;
     g.done = true;
-    const before = goalMet(who.label, lvl), met = before || r.total >= L.goal;
+    const before = goalMet(who.label, lvl), met = !bonus && (before || r.total >= L.goal);
     const entry = { player: who.label, n: who.n, level: lvl, score: r.total, secs: r.secs, right: r.right, wrong: r.wrong, quiz: `${g.quizRight}/${g.quizzes}`, v: VERSION, at: new Date().toISOString() };
-    track(lvl === 1 ? "game-finish" : `game-finish-${lvl}`, `Finished level ${lvl}`);
+    track(lvl === 1 ? "game-finish" : `game-finish-${lvl}`, `Finished ${lvName(lvl)}`);
     const saving = lb.submit(entry).then(d => { board = d.levels || d.top ? d : board; return boardHTML(boardFor(d, lvl), who.label); })
       .catch(() => `<p class="rg-muted">Couldn't reach the leaderboard. Your score is saved on this device.</p>`);
     const nextName = next && `Level ${lvl + 1}: ${next.name}`;
-    const unlock = !next ? (met ? `<div class="rg-unlock yes">🏆 You beat the whole Great South Roundup! You're a champion.</div>`
+    const unlock = bonus ? r.extra || "" : !next ? (met ? `<div class="rg-unlock yes">🏆 You beat the whole Great South Roundup! You're a champion.</div>`
         : `<div class="rg-unlock">🏆 Score ${L.goal.toLocaleString()} to be a Great South Roundup champion. You need <b>${(L.goal - r.total).toLocaleString()}</b> more.</div>`)
       : met
       ? `<div class="rg-unlock yes">🔓 ${before ? `${nextName} is unlocked for you.` : `You unlocked ${nextName}!`}${next.ready ? "" : " It opens soon."}</div>${next.ready ? `<button class="rg-go" id="gNext">Play ${nextName}</button>` : ""}`
@@ -1497,7 +1732,7 @@
         ${unlock}
         <button class="rg-go" id="gAgain">Play again</button>
         <button class="rg-back" id="gMenu">All levels</button>
-        <h3 class="rg-h3">🏆 Level ${lvl} leaderboard</h3>
+        <h3 class="rg-h3">🏆 ${lvName(lvl)} leaderboard</h3>
         <div id="gBoard2"><p class="rg-muted">Saving your score...</p></div>`;
       el.querySelector("#gAgain").onclick = startLevel;
       el.querySelector("#gMenu").onclick = intro;

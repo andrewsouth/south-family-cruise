@@ -117,3 +117,19 @@ A straight-line autopilot with 0 of 4 questions right finished in 43 s for 1,646
 
 Testing note: the preview pane was hidden, so animation frames barely ran. The test replaced
 `window.requestAnimationFrame` with a queue and stepped frames by hand (keep a queue: the resize debounce also uses it).
+
+## Bonus games (2026-12-14)
+Andrew wants some bonus games. They sit under the levels in a "Bonus games" row, are always open (no unlock), and each
+has its own leaderboard. Bonus games are numbered from 11 (`BONUS`, `lvInfo`, `lvName`) so they never clash with a level
+number on the sheet.
+
+### Bonus 1: Walk to school
+A side-scroller like Chrome's offline dinosaur game. Grandpa walked to school in Island Park with his sisters, watching
+for animals and singing a song about them. You stand still and the trail rolls by; you walk with the kids listed in
+`walkToSchool.kids` (they jump where you jumped). Tap anywhere (or space) to jump logs, rocks, stumps, fences, and
+puddles; 3 bumps and you're tardy. Tap an animal to spot it (+10, +25 for a new kind); the 7 song animals each sing
+their line of the song, and spotting all 7 is +200. Huckleberries +5. Reaching the schoolhouse at 100 s: +200 plus 50
+per heart left. The trail speeds up. The story, song, and walkers are in the encrypted data (`walkToSchool`), so the
+public code has no family details; without that data the game still works with no story or song.
+Test run (taps 60% of animals, jumps every obstacle): 1,320, 7 of 7 song animals, 11 of 13 kinds.
+Open item: the sisters' names (they walk unnamed for now).
