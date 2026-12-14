@@ -135,3 +135,5 @@ Test run (taps 60% of animals, jumps every obstacle): 1,320, 7 of 7 song animals
 The school is a log cabin with a chimney and a SCHOOL sign: the kids were children of lumberjacks and lumber-industry
 families (Andrew, 2026-12-14). The walkers are the South kids (names in the data); every other walker is a step nearer
 the camera so their name tags don't overlap, and `kidX` moves the player right to leave room for them.
+Taps (2026-12-14, Andrew): every tap jumps, and a tap near an animal also spots it, so spotting never costs a jump.
+The tap area is at least 48 points around each animal (44 x size x scale for big ones).

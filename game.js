@@ -234,7 +234,7 @@
         ${W.intro ? `<p>${esc(W.intro)}</p>` : ""}
         <ul>
           <li>🦘 Tap anywhere (or press space) to jump logs, rocks, stumps, fences, and puddles. Three bumps and you're tardy!</li>
-          <li>👆 Tap an animal to spot it: <b>+${WALK.spot}</b>, and <b>+${WALK.kind}</b> more for a new kind</li>
+          <li>👆 Tap an animal to spot it (you jump too, so tap away): <b>+${WALK.spot}</b>, and <b>+${WALK.kind}</b> more for a new kind</li>
           <li>🎵 Spot every animal in the song: <b>+${WALK.song}</b></li>
           <li>🫐 Huckleberries <b>+${WALK.berry}</b></li>
           <li>🏫 Make it to school: <b>+${WALK.school}</b>, plus <b>+${WALK.heart}</b> for each heart left</li>
@@ -1518,12 +1518,15 @@
     };
     walkSize();
     begin(() => { const ow = G.w; walkSize(); const k = G.w / ow; [...G.obstacles, ...G.animals, ...G.berries].forEach(o => { o.x *= k; }); if (G.school) G.school.x *= k; });
-    // Taps: an animal under your finger gets spotted; anywhere else is a jump.
+    // Every tap is a jump (jumping never hurts), and an animal near your finger gets spotted too.
+    // The tap area is generous (at least 48 points across), so small animals are easy to hit.
     canvas.onpointerdown = e => {
       if (!G || G.paused || G.done) return;
       const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-      const a = G.animals.filter(a => !a.spotted && Math.hypot(a.x - x, a.y - y) < 34 * G.s * a.size).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
-      if (a) spotAnimal(a); else walkJump();
+      const reach = a => Math.max(48, 44 * G.s * a.size);
+      const a = G.animals.filter(a => !a.spotted && Math.hypot(a.x - x, a.y - y) < reach(a)).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+      if (a) spotAnimal(a);
+      walkJump();
     };
     canvas.onpointermove = canvas.onpointerup = canvas.onpointercancel = null;
     G.onKey2 = e => { if (e.key === " " && dlg.querySelector("#gQuiz").classList.contains("hidden")) { e.preventDefault(); if (e.type === "keydown" && !e.repeat) walkJump(); } };
