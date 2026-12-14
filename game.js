@@ -153,7 +153,9 @@
     return Math.max(0, ...mine, ...onBoard);
   }
   const goalMet = (label, lvl) => !!lvInfo(lvl).goal && bestFor(label, lvl) >= LEVELS[lvl - 1].goal;
-  const canPlay = (label, lvl) => lvl > 10 || LEVELS[lvl - 1].ready && (lvl === 1 || (!!label && goalMet(label, lvl - 1)));
+  // Bonus games open once you've beaten all six levels (the Level 6 goal makes you a Roundup champion).
+  const bonusOpen = label => !!label && goalMet(label, LEVELS.length);
+  const canPlay = (label, lvl) => lvl > 10 ? bonusOpen(label) : LEVELS[lvl - 1].ready && (lvl === 1 || (!!label && goalMet(label, lvl - 1)));
   function levelsHTML(label) {
     return `<div class="rg-levels">${LEVELS.map((L, i) => {
       const lvl = i + 1, play = canPlay(label, lvl), prev = LEVELS[i - 1];
@@ -161,13 +163,13 @@
         : prev.goal && label && goalMet(label, i) ? "🔓 Unlocked! Opens soon" : lvl === LEVELS.length ? "🔒 To be announced" : "🔒 Coming soon";
       return `<button type="button" data-lvl="${lvl}" ${play ? "" : "disabled"} aria-pressed="${lvl === level}" class="rg-lv ${lvl === level ? "now" : play ? "open" : "locked"}"><span>Level ${lvl}</span><b>${L.icon} ${L.name}</b><small>${note}</small></button>`;
     }).join("")}</div>
-      <p class="rg-kicker rg-bonus-head">Bonus games</p><div class="rg-levels">${BONUS.map(b =>
-        `<button type="button" data-lvl="${b.id}" aria-pressed="${b.id === level}" class="rg-lv ${b.id === level ? "now" : "open"}"><span>Bonus</span><b>${b.icon} ${b.name}</b><small>Play anytime</small></button>`).join("")}</div>`;
+      <p class="rg-kicker rg-bonus-head">Bonus games</p><div class="rg-levels">${BONUS.map(b => { const open = bonusOpen(label);
+        return `<button type="button" data-lvl="${b.id}" ${open ? "" : "disabled"} aria-pressed="${b.id === level}" class="rg-lv ${b.id === level ? "now" : open ? "open" : "locked"}"><span>Bonus</span><b>${b.icon} ${b.name}</b><small>${open ? "Play now" : `🔒 Score ${LEVELS[LEVELS.length - 1].goal.toLocaleString()} in Level ${LEVELS.length} to unlock`}</small></button>`; }).join("")}</div>`;
   }
   function howHTML() {
     if (level === 11) return walkHow();
     const next = LEVELS[level], goal = LEVELS[level - 1].goal;
-    const tail = next ? `Score <b>${goal.toLocaleString()}</b> to unlock Level ${level + 1}: ${next.name}.` : `Score <b>${goal.toLocaleString()}</b> to be a Great South Roundup champion! 🏆`;
+    const tail = next ? `Score <b>${goal.toLocaleString()}</b> to unlock Level ${level + 1}: ${next.name}.` : `Score <b>${goal.toLocaleString()}</b> to be a Great South Roundup champion and open the bonus games! 🏆`;
     const head = `<p class="rg-kicker">Level ${level}: ${LEVELS[level - 1].name}</p>`;
     return level === 1 ? `${head}
         <p><b>The cousins are loose!</b> Walk up to a cousin to scoop them up, then take them home to the right family's house.</p>
@@ -1735,7 +1737,7 @@
     const saving = lb.submit(entry).then(d => { board = d.levels || d.top ? d : board; return boardHTML(boardFor(d, lvl), who.label); })
       .catch(() => `<p class="rg-muted">Couldn't reach the leaderboard. Your score is saved on this device.</p>`);
     const nextName = next && `Level ${lvl + 1}: ${next.name}`;
-    const unlock = bonus ? r.extra || "" : !next ? (met ? `<div class="rg-unlock yes">🏆 You beat the whole Great South Roundup! You're a champion.</div>`
+    const unlock = bonus ? r.extra || "" : !next ? (met ? `<div class="rg-unlock yes">🏆 You beat the whole Great South Roundup! You're a champion.<br>🔓 The bonus games are open for you.</div>`
         : `<div class="rg-unlock">🏆 Score ${L.goal.toLocaleString()} to be a Great South Roundup champion. You need <b>${(L.goal - r.total).toLocaleString()}</b> more.</div>`)
       : met
       ? `<div class="rg-unlock yes">🔓 ${before ? `${nextName} is unlocked for you.` : `You unlocked ${nextName}!`}${next.ready ? "" : " It opens soon."}</div>${next.ready ? `<button class="rg-go" id="gNext">Play ${nextName}</button>` : ""}`

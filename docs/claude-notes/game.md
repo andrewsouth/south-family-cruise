@@ -119,7 +119,7 @@ Testing note: the preview pane was hidden, so animation frames barely ran. The t
 `window.requestAnimationFrame` with a queue and stepped frames by hand (keep a queue: the resize debounce also uses it).
 
 ## Bonus games (2026-12-14)
-Andrew wants some bonus games. They sit under the levels in a "Bonus games" row, are always open (no unlock), and each
+Andrew wants some bonus games. They sit under the levels in a "Bonus games" row and open once a player beats Level 6 (1,500, "Roundup champion"; Andrew, 2026-12-14). Each
 has its own leaderboard. Bonus games are numbered from 11 (`BONUS`, `lvInfo`, `lvName`) so they never clash with a level
 number on the sheet.
 
