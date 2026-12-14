@@ -151,3 +151,8 @@ four timed steps, each with a banner (what to do, plus a one-line fact):
 Finishing a step early: +3 a second; all four finished: +200. A perfect autopilot scored 1,259 in 47 s.
 No family details, so nothing is in the encrypted data. Andrew knows domes far better than this: ask him to check the
 steps and facts (`DOME_STAGES`).
+
+## Secret way into the bonus games (2026-12-14)
+Tap the "Bonus games" heading on the level screen 5 times quickly (within 1.5 s of each other) to open both bonus
+games on that device for any player picked. Tap 5 more times to lock them again. Stored in localStorage
+`south-cruise-bonus`. Scores still go to the family leaderboard.

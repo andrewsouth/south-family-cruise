@@ -29,7 +29,7 @@
   const FLIGHT = { secs: 75, bag: 10, storm: -50, quiz: 100, smooth: 200, stops: 5, planeY: 2 / 3 }; // planeY: a third of the way up, clear of a steering thumb
   const PTS = { first: 100, second: 50, later: 25, wrong: -25, bonus: 50, perSecond: 3 };
   const COLORS = ["#FF6B5B", "#1B998B", "#2D9CDB", "#8E7CC3", "#F4A259", "#E56B9F", "#5DA34B", "#0B3954", "#C9A227", "#6B8E9E"];
-  const PLAYER_KEY = "south-cruise-player", LOCAL_SCORES = "south-cruise-game-scores";
+  const PLAYER_KEY = "south-cruise-player", LOCAL_SCORES = "south-cruise-game-scores", BONUS_KEY = "south-cruise-bonus";
   const PROFILE_QS = [ // [profile field, question]; used once D.profiles has answers
     ["treat", "What's my favorite treat?"], ["food", "What's my favorite food?"], ["movie", "What's my favorite movie or show?"],
     ["sport", "What's my favorite sport or team?"], ["hobby", "What do I love to do?"], ["place", "What's my favorite place I've been?"],
@@ -155,7 +155,8 @@
   }
   const goalMet = (label, lvl) => !!lvInfo(lvl).goal && bestFor(label, lvl) >= LEVELS[lvl - 1].goal;
   // Bonus games open once you've beaten all six levels (the Level 6 goal makes you a Roundup champion).
-  const bonusOpen = label => !!label && goalMet(label, LEVELS.length);
+  // Secret way in: tap the "Bonus games" heading 5 times to open them on this device (5 more closes them).
+  const bonusOpen = label => !!label && (store.get(BONUS_KEY) === "1" || goalMet(label, LEVELS.length));
   const canPlay = (label, lvl) => lvl > 10 ? bonusOpen(label) : LEVELS[lvl - 1].ready && (lvl === 1 || (!!label && goalMet(label, lvl - 1)));
   function levelsHTML(label) {
     return `<div class="rg-levels">${LEVELS.map((L, i) => {
@@ -303,11 +304,16 @@
       el.querySelector("#gHow").innerHTML = howHTML();
       el.querySelector("#gLevels").innerHTML = levelsHTML(label);
       el.querySelector("#gLevels").querySelectorAll("[data-lvl]").forEach(b => b.onclick = () => { level = Number(b.dataset.lvl); refresh(); });
+      el.querySelector(".rg-bonus-head").onclick = () => {
+        const now = Date.now(); taps = now - lastTap < 1500 ? taps + 1 : 1; lastTap = now;
+        if (taps < 5) return;
+        taps = 0; store.set(BONUS_KEY, store.get(BONUS_KEY) === "1" ? "" : "1"); refresh();
+      };
       const box = el.querySelector("#gBoard");
       el.querySelector("#gBoardHead").textContent = `🏆 ${lvName(level)} leaderboard`;
       box.innerHTML = board ? boardHTML(boardFor(board, level), label) : `<p class="rg-muted">${boardErr ? "Couldn't reach the leaderboard right now." : "Loading the leaderboard..."}</p>`;
     };
-    let boardErr = false;
+    let boardErr = false, taps = 0, lastTap = 0;
     who.onchange = () => { store.set(PLAYER_KEY, who.value); refresh(); };
     go.onclick = () => { if (player) startLevel(); };
     refresh();
