@@ -245,6 +245,25 @@
   .jersey.male .body { fill: #E3F0FB; }
   .jersey.female .body { fill: #FCE6EF; }
   .jersey.hit .body { fill: #FFE7A8; }
+  /* Randy & Karen's children and their spouses: bold navy outline and gold collar */
+  .jersey.kid .body { stroke: var(--sea); stroke-width: 6; }
+  .jersey.kid .collar { stroke: var(--sun); stroke-width: 7; }
+  .jersey.kid .fm { color: var(--sea); font-weight: 700; }
+  /* Gold star: their Get to Know Us profile is in */
+  .shirt .done { position: absolute; top: 2%; right: 4%; font-size: 1.7rem; line-height: 1; filter: drop-shadow(0 2px 3px rgba(28,43,54,.3)); }
+  .numlegend { display: flex; flex-wrap: wrap; gap: .6rem 1.4rem; align-items: center; padding: .9rem 1.1rem; margin-bottom: 1rem; }
+  .numlegend .key { display: flex; align-items: center; gap: .5rem; font-size: .93rem; }
+  .numlegend .mini { width: 34px; height: 34px; position: relative; flex: none; }
+  .numlegend .mini svg { width: 100%; height: 100%; }
+  .numlegend .mini .body { fill: #fff; stroke: var(--line); stroke-width: 6; }
+  .numlegend .mini.kid .body { stroke: var(--sea); stroke-width: 12; }
+  .numlegend .mini.kid .collar { stroke: var(--sun); stroke-width: 12; }
+  .numlegend .mini .collar { fill: none; stroke: var(--teal); stroke-width: 8; }
+  .numlegend .mini .cuff { display: none; }
+  a.profilebtn { display: inline-flex; align-items: center; gap: .4rem; background: var(--sun); color: var(--sea); font-weight: 800; text-decoration: none;
+    padding: .5rem 1rem; border-radius: 999px; box-shadow: 0 3px 0 #D9A12E; font-family: var(--display); }
+  a.profilebtn:hover { filter: brightness(1.05); }
+  a.profilebtn .arr { transition: transform .2s; } a.profilebtn:hover .arr { transform: translateX(3px); }
   .famhead { font-family: var(--display); color: var(--sea); font-size: 1.2rem; margin: 1.4rem 0 .6rem; }
   .famhead:first-child { margin-top: 0; }
 
@@ -943,16 +962,47 @@ const SHIRT_SVG = `<svg viewBox="0 0 200 200" aria-hidden="true">
   <path class="cuff" d="M10 66 L32 88 M190 66 L168 88"/></svg>`;
 VIEWS.numbers = () => `<section><div class="head"><h2>Family numbers</h2>
     <p>Randy is 1 and Karen is 2. After that, everyone is numbered in the order they joined the family: by birth, or by wedding day for those who married in. It's the number on the back of your T-shirt.</p>
-    <p>✨ <strong>Coming soon:</strong> personal profiles for every family member. Tap a shirt to see a photo, what they're up to, their talents, and their favorites.</p></div>
+    <p>✨ <strong>Coming soon:</strong> tap a shirt to see that person's photo, what they're up to, their talents, and their favorites.</p></div>
+    <div class="card numlegend">
+      <span class="key"><span class="mini kid">${SHIRT_SVG}</span>Randy &amp; Karen's kids and their spouses</span>
+      <span class="key"><span style="font-size:1.5rem">⭐</span>Profile is in</span>
+      ${D.profileForm ? `<a class="profilebtn" href="${esc(D.profileForm)}" target="_blank" rel="noopener">⭐ Fill out your profile <span class="arr">→</span></a>` : ""}</div>
     <div class="controls"><input class="search" id="numQ" placeholder="🔎 Find a name or number" value="${esc(numQ)}">
       <button class="chip ${numBy === "number" ? "on" : ""}" data-by="number">By number</button>
       <button class="chip ${numBy === "family" ? "on" : ""}" data-by="family">By family</button></div>
     <div id="numList"></div></section>`;
+// Shirt numbers whose Get to Know Us profile is in: read live from the checklist sheet (✓ in the Done column),
+// remembered on this device for offline, plus anyone already in D.profiles.
+const DONE_KEY = "south-cruise-profiles-done";
+let profilesDone = new Set(local.json(DONE_KEY) || []);
+let doneFetched = false;
+async function loadProfilesDone() {
+  if (doneFetched || !D.profileChecklistCsv) return; doneFetched = true;
+  try {
+    const csv = await (await fetch(D.profileChecklistCsv, { cache: "no-store" })).text();
+    const nums = csv.split("\n").map(l => [...l.matchAll(/"([^"]*)"/g)].map(m => m[1]))
+      .filter(r => /^\d+$/.test(r[0]) && r[3]?.includes("✓")).map(r => Number(r[0]));
+    profilesDone = new Set(nums);
+    local.set(DONE_KEY, JSON.stringify(nums));
+    if ($("numList")) drawNumbers();
+  } catch { doneFetched = false; } // offline: keep what this device saw last
+}
+// The parents in each family (the 1 or 2 lowest shirt numbers, one per name in "Josh & Franci"), except Randy & Karen.
+function kidsAndSpouses() {
+  const out = new Set();
+  for (const fam of new Set(D.familyNumbers.map(r => r[2]))) {
+    if (fam === D.familyNumbers[0][2]) continue;
+    D.familyNumbers.filter(r => r[2] === fam).map(r => r[0]).sort((a, b) => a - b)
+      .slice(0, fam.split(" & ").length).forEach(n => out.add(n));
+  }
+  return out;
+}
 function drawNumbers() {
-  const q = numQ.trim().toLowerCase();
+  const q = numQ.trim().toLowerCase(), kids = kidsAndSpouses();
+  const done = new Set([...profilesDone, ...Object.keys(D.profiles || {}).map(Number)]);
   // Optional 4th value from the Directory's "Male/Female" column: "M" or "F" tints the shirt light blue or pink.
-  const card = ([n, name, fam, mf]) => `<div class="jersey ${{ M: "male", F: "female" }[String(mf || "").trim().toUpperCase()[0]] || ""} ${q && (name.toLowerCase().includes(q) || String(n) === q) ? "hit" : ""}">
-    <div class="shirt">${SHIRT_SVG}<div class="txt"><div class="nm" style="${name.length > 7 ? "font-size:.64rem;letter-spacing:.03em" : ""}">${esc(name)}</div><div class="no">${n}</div></div></div>
+  const card = ([n, name, fam, mf]) => `<div class="jersey ${{ M: "male", F: "female" }[String(mf || "").trim().toUpperCase()[0]] || ""} ${kids.has(n) ? "kid" : ""} ${q && (name.toLowerCase().includes(q) || String(n) === q) ? "hit" : ""}">
+    <div class="shirt">${SHIRT_SVG}${done.has(n) ? `<span class="done" title="Profile is in">⭐</span>` : ""}<div class="txt"><div class="nm" style="${name.length > 7 ? "font-size:.64rem;letter-spacing:.03em" : ""}">${esc(name)}</div><div class="no">${n}</div></div></div>
     <div class="fm">${esc(fam)}</div></div>`;
   const list = D.familyNumbers.filter(([n, name, fam]) => !q || name.toLowerCase().includes(q) || fam.toLowerCase().includes(q) || String(n) === q);
   if (!list.length) { $("numList").innerHTML = `<div class="card empty">No one matches "${esc(numQ)}".</div>`; return; }
@@ -961,7 +1011,7 @@ function drawNumbers() {
   $("numList").innerHTML = fams.map(f => { const m = list.filter(r => r[2] === f); return m.length ? `<h3 class="famhead">${esc(f)}</h3><div class="jerseys">${m.map(card).join("")}</div>` : ""; }).join("");
 }
 AFTER.numbers = () => {
-  drawNumbers();
+  drawNumbers(); loadProfilesDone();
   $("numQ").oninput = e => { numQ = e.target.value; drawNumbers(); };
   document.querySelectorAll("[data-by]").forEach(b => b.onclick = () => {
     numBy = b.dataset.by; document.querySelectorAll("[data-by]").forEach(c => c.classList.toggle("on", c === b)); drawNumbers();
